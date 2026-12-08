@@ -2,23 +2,29 @@ package keeper.aem
 
 import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.service.quicksettings.TileService
 import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.min
 
 /**
- * Captures the screen when the tile or the accessibility shortcut is used, shows the crop
- * screen, and owns the floating pins. Reads no screen content.
+ * Captures the screen when the tile, the accessibility shortcut, the Snip entry or the edge handle
+ * is used, shows the crop screen, and owns the floating pins. Reads no screen content.
  */
 class KeeperService : AccessibilityService() {
 
@@ -32,11 +38,21 @@ class KeeperService : AccessibilityService() {
     internal val pins = mutableListOf<Pin>()
 
     private var crop: CropOverlay? = null
+    private var edge: EdgeHandle? = null
     private var capturing = false
 
     private val buttonCallback = object : AccessibilityButtonController.AccessibilityButtonCallback() {
         override fun onClicked(controller: AccessibilityButtonController) {
             capture(delayMs = 150, fromShade = false)
+        }
+    }
+
+    // Kept in a field: SharedPreferences only holds listeners weakly.
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            Prefs.ROUND, Prefs.SHADOW -> pins.forEach { it.restyle() }
+            Prefs.EDGE -> updateEdge()
+            Prefs.HISTORY_LIMIT -> io.execute { History.trim(this) }
         }
     }
 
@@ -49,8 +65,11 @@ class KeeperService : AccessibilityService() {
             accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback)
         } catch (_: Exception) {
         }
+        Prefs.sp(this).registerOnSharedPreferenceChangeListener(prefListener)
         restorePins()
+        updateEdge()
         refreshTile()
+        Updater.schedule(this, false)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -73,14 +92,18 @@ class KeeperService : AccessibilityService() {
         // The frozen screenshot no longer matches the screen after a rotation.
         crop?.dismissNow()
         pins.forEach { it.onScreenChanged() }
+        edge?.place()
     }
 
     private fun shutdown() {
         if (instance !== this) return
         instance = null
         main.removeCallbacksAndMessages(null)
+        Prefs.sp(this).unregisterOnSharedPreferenceChangeListener(prefListener)
         crop?.dismissNow()
         crop = null
+        edge?.remove(animate = false)
+        edge = null
         capturing = false
         pins.forEach { it.detach() }
         pins.clear()
@@ -98,11 +121,22 @@ class KeeperService : AccessibilityService() {
         }
     }
 
+    private fun updateEdge() {
+        if (instance !== this) return
+        val want = Prefs.on(this, Prefs.EDGE)
+        if (want && edge == null) {
+            edge = EdgeHandle(this).also { it.show() }
+        } else if (!want) {
+            edge?.remove(animate = true)
+            edge = null
+        }
+    }
+
     // ---- capture ----
 
     /**
-     * Hides the pins, waits for the shade (or the button ripple) to go away, then takes the
-     * screenshot. Ignored while a capture or the crop screen is already running.
+     * Hides the pins, waits for the shade (or the button ripple) to go away plus the Screenshot
+     * Delay setting, then takes the screenshot. Ignored while a capture or the crop screen runs.
      */
     fun capture(delayMs: Long, fromShade: Boolean) {
         if (instance !== this || capturing || crop != null) return
@@ -111,8 +145,9 @@ class KeeperService : AccessibilityService() {
             it.closeMenu()
             it.setHidden(true)
         }
+        edge?.setHidden(true)
         if (fromShade) performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-        main.postDelayed({ shoot(retry = true) }, delayMs + 60)
+        main.postDelayed({ shoot(retry = true) }, delayMs + 60 + Prefs.delay(this))
     }
 
     private fun shoot(retry: Boolean) {
@@ -135,12 +170,12 @@ class KeeperService : AccessibilityService() {
                     }
                     capturing = false
                     if (instance !== this@KeeperService || shot == null) {
-                        showPins()
+                        showOverlays()
                         return
                     }
                     val overlay = CropOverlay(this@KeeperService, shot) {
                         crop = null
-                        showPins()
+                        showOverlays()
                     }
                     crop = overlay
                     overlay.show()
@@ -153,28 +188,33 @@ class KeeperService : AccessibilityService() {
                         return
                     }
                     capturing = false
-                    showPins()
+                    showOverlays()
                 }
             }
         )
     }
 
-    private fun showPins() {
+    private fun showOverlays() {
         pins.forEach { it.setHidden(false) }
+        edge?.setHidden(false)
     }
 
     // ---- pins ----
 
     fun canAddPin() = pins.size < MAX_PINS
 
-    /** Adds a pin showing [bmp] with its top-left corner at screen position (x, y). */
-    fun addPin(bmp: Bitmap, x: Int, y: Int, scale: Float) {
+    /**
+     * Adds a pin showing [bmp] with its top-left corner at screen position (x, y), then in the
+     * background: saves it, adds it to History, copies it and reads a QR code (per Settings).
+     */
+    fun addPin(bmp: Bitmap, x: Float, y: Float, scale: Float, baseScale: Float = scale, fromHistory: Boolean = false) {
+        if (!Prefs.on(this, Prefs.KEEP_OLD)) pins.toList().forEach { it.close() }
         val state = PinState(
             id = UUID.randomUUID().toString(),
             cx = 0f,
             cy = 0f,
             scale = scale,
-            baseScale = scale,
+            baseScale = baseScale,
             alpha = 1f,
             locked = false
         )
@@ -182,7 +222,59 @@ class KeeperService : AccessibilityService() {
         pins += pin
         pin.attachAt(x, y, animate = true)
         saveStates()
-        io.execute { store.writeImage(state.id, bmp) }
+
+        val history = !fromHistory && Prefs.on(this, Prefs.HISTORY)
+        val copy = Prefs.on(this, Prefs.COPY)
+        val readQr = Prefs.on(this, Prefs.QR)
+        io.execute {
+            val saved = store.writeImage(state.id, bmp)
+            if (saved && history) History.add(this, store.file(state.id))
+            val text = if (readQr) Qr.read(bmp) else null
+            main.post {
+                if (instance !== this || pin !in pins) return@post
+                if (copy && saved) pin.copyImage(quiet = true)
+                if (text != null) onQr(pin, text)
+            }
+        }
+    }
+
+    /** A QR code was found: open it, remove the snip, or offer it in the pin's menu (Settings). */
+    private fun onQr(pin: Pin, text: String) {
+        pin.qr = text
+        val opened = Prefs.on(this, Prefs.QR_OPEN) && Qr.isUrl(text) && Qr.open(this, text)
+        if (Prefs.on(this, Prefs.QR_REMOVE)) {
+            // Nothing is lost: if the code was not opened, its text is on the clipboard.
+            if (!opened) copyText(text)
+            pin.close()
+        } else {
+            pin.pulse()
+        }
+    }
+
+    fun copyText(text: String) {
+        try {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Keeper", text))
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Pins a snip from History again, in the middle of the screen. */
+    fun pinFromHistory(file: File) {
+        io.execute {
+            val bmp = try {
+                BitmapFactory.decodeFile(file.path)
+            } catch (_: Throwable) {
+                null
+            } ?: return@execute
+            main.post {
+                if (instance !== this || !canAddPin()) return@post
+                val s = screenSize()
+                val fit = min(1f, min(0.8f * s.x / bmp.width, 0.6f * s.y / bmp.height))
+                val w = bmp.width * fit
+                val h = bmp.height * fit
+                addPin(bmp, (s.x - w) / 2f, (s.y - h) / 2f, fit, baseScale = 1f, fromHistory = true)
+            }
+        }
     }
 
     fun removePin(pin: Pin) {

@@ -1,0 +1,129 @@
+package keeper.aem
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.RectF
+import java.io.File
+
+/** Keeper's settings. Every switch reads its default from [DEFAULTS]. */
+object Prefs {
+    const val ANIM = "anim"
+    const val GRID = "grid"
+    const val ROUND = "round"
+    const val SHADOW = "shadow"
+    const val STYLE = "style"
+    const val KEEP_OLD = "keepOld"
+    const val KEEP_AREA = "keepArea"
+    const val SNAP = "snap"
+    const val COPY = "copy"
+    const val DELAY = "delay"
+    const val HISTORY = "history"
+    const val HISTORY_LIMIT = "historyLimit"
+    const val QR = "qr"
+    const val QR_OPEN = "qrOpen"
+    const val QR_REMOVE = "qrRemove"
+    const val EDGE = "edge"
+    const val EDGE_Y = "edgeY"
+    const val LAST_AREA = "lastArea"
+
+    /** Selection styles: a thin white border, or the border with corner handles. */
+    const val STYLE_THIN = 1
+    const val STYLE_HANDLES = 2
+
+    val DELAYS = listOf(0, 5, 10, 15, 25, 50, 75, 1000)
+    val HISTORY_LIMITS = listOf(10, 25, 50, 100, 200)
+    const val SNAP_MAX = 48
+
+    private val DEFAULTS = mapOf(
+        ANIM to true,
+        GRID to true,
+        ROUND to true,
+        SHADOW to true,
+        KEEP_OLD to true,
+        KEEP_AREA to false,
+        COPY to false,
+        HISTORY to true,
+        QR to true,
+        QR_OPEN to false,
+        QR_REMOVE to false,
+        EDGE to false,
+    )
+
+    @JvmStatic
+    fun sp(c: Context): SharedPreferences = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun on(c: Context, key: String) = sp(c).getBoolean(key, DEFAULTS[key] ?: false)
+    fun set(c: Context, key: String, v: Boolean) = sp(c).edit().putBoolean(key, v).apply()
+
+    fun style(c: Context) = sp(c).getInt(STYLE, STYLE_HANDLES)
+    fun style(c: Context, v: Int) = sp(c).edit().putInt(STYLE, v).apply()
+
+    /** Snap distance in dp; 0 is off. */
+    fun snap(c: Context) = sp(c).getInt(SNAP, 16)
+    fun snap(c: Context, v: Int) = sp(c).edit().putInt(SNAP, v).apply()
+
+    /** Extra wait before the screenshot, in ms. */
+    fun delay(c: Context) = sp(c).getInt(DELAY, 0)
+    fun delay(c: Context, v: Int) = sp(c).edit().putInt(DELAY, v).apply()
+
+    fun historyLimit(c: Context) = sp(c).getInt(HISTORY_LIMIT, 50)
+    fun historyLimit(c: Context, v: Int) = sp(c).edit().putInt(HISTORY_LIMIT, v).apply()
+
+    /** Edge handle centre as a fraction of the screen height. */
+    fun edgeY(c: Context) = sp(c).getFloat(EDGE_Y, 0.4f)
+    fun edgeY(c: Context, v: Float) = sp(c).edit().putFloat(EDGE_Y, v).apply()
+
+    /** The last crop area as fractions of the screen, or null. */
+    fun lastArea(c: Context): RectF? {
+        val s = sp(c).getString(LAST_AREA, null) ?: return null
+        val p = s.split(',').mapNotNull { it.toFloatOrNull() }
+        if (p.size != 4) return null
+        val r = RectF(p[0], p[1], p[2], p[3])
+        return if (r.width() > 0f && r.height() > 0f) r else null
+    }
+
+    fun lastArea(c: Context, r: RectF) =
+        sp(c).edit().putString(LAST_AREA, "${r.left},${r.top},${r.right},${r.bottom}").apply()
+}
+
+/** Past snips, newest first, as files/history/<time>.png. */
+object History {
+    private fun dir(c: Context) = File(c.filesDir, "history").apply { mkdirs() }
+
+    private fun time(f: File) = f.nameWithoutExtension.toLongOrNull() ?: 0L
+
+    fun list(c: Context): List<File> =
+        dir(c).listFiles { f -> f.extension == "png" }?.sortedByDescending { time(it) } ?: emptyList()
+
+    /** Copies a snip image into the history, then keeps only the newest [Prefs.historyLimit]. Background thread. */
+    fun add(c: Context, src: File) {
+        if (!src.exists()) return
+        try {
+            val out = File(dir(c), "${System.currentTimeMillis()}.png")
+            src.copyTo(out, overwrite = true)
+        } catch (_: Exception) {
+        }
+        trim(c)
+    }
+
+    fun trim(c: Context) {
+        list(c).drop(Prefs.historyLimit(c)).forEach { it.delete() }
+    }
+
+    fun clear(c: Context) {
+        dir(c).listFiles()?.forEach { it.delete() }
+    }
+
+    /** A small version for the History page. Background thread. */
+    fun thumb(f: File, maxSide: Int): Bitmap? = try {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, o)
+        var sample = 1
+        while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
+    } catch (_: Throwable) {
+        null
+    }
+}

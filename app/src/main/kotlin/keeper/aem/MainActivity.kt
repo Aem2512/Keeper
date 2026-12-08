@@ -1,0 +1,1059 @@
+package keeper.aem
+
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.CardListPosition
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.cardListPositionOf
+import io.github.suqi8.coui.kmp.blur.LocalBlurEnabled
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Alarm
+import io.github.suqi8.coui.kmp.icon.extended.Background
+import io.github.suqi8.coui.kmp.icon.extended.Close
+import io.github.suqi8.coui.kmp.icon.extended.Copy
+import io.github.suqi8.coui.kmp.icon.extended.Cut
+import io.github.suqi8.coui.kmp.icon.extended.Delete
+import io.github.suqi8.coui.kmp.icon.extended.Download
+import io.github.suqi8.coui.kmp.icon.extended.GridView
+import io.github.suqi8.coui.kmp.icon.extended.Help
+import io.github.suqi8.coui.kmp.icon.extended.Home
+import io.github.suqi8.coui.kmp.icon.extended.HorizontalSplit
+import io.github.suqi8.coui.kmp.icon.extended.Layers
+import io.github.suqi8.coui.kmp.icon.extended.Link
+import io.github.suqi8.coui.kmp.icon.extended.Ok
+import io.github.suqi8.coui.kmp.icon.extended.Photos
+import io.github.suqi8.coui.kmp.icon.extended.Play
+import io.github.suqi8.coui.kmp.icon.extended.Recent
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.icon.extended.Remove
+import io.github.suqi8.coui.kmp.icon.extended.Scan
+import io.github.suqi8.coui.kmp.icon.extended.Settings as SettingsIcon
+import io.github.suqi8.coui.kmp.icon.extended.Sidebar
+import io.github.suqi8.coui.kmp.icon.extended.Theme
+import io.github.suqi8.coui.kmp.icon.extended.Timer
+import io.github.suqi8.coui.kmp.icon.extended.Update
+import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.preference.ArrowPreference as CouiArrowPreference
+import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
+import io.github.suqi8.coui.kmp.preference.SliderPreference
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.tianli0.coui17.patterns.COUI17Theme
+import io.github.tianli0.coui17.patterns.GroupCard
+import io.github.tianli0.coui17.patterns.Page
+import io.github.tianli0.coui17.patterns.PageDefaults
+import io.github.tianli0.coui17.patterns.SectionHeader
+import io.github.tianli0.coui17.patterns.pageContainerColor
+import io.github.tianli0.coui17.patterns.pageFlingBehavior
+import io.github.tianli0.coui17.patterns.pageListPadding
+import io.github.tianli0.coui17.patterns.pageScroll
+import io.github.tianli0.coui17.patterns.rememberPageListState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.roundToInt
+
+/** Settings, built from ColorOS 17 components (COUI17), like Ambient. */
+class MainActivity : ComponentActivity() {
+    private val resumed = mutableIntStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        Updater.schedule(this, false)
+        val start = intent?.getStringExtra("page")
+        setContent { SettingsApp(resumed.intValue, start) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed.intValue++
+    }
+}
+
+private enum class Screen { Main, Shortcut, Delay, Style, History, Updates }
+
+@Composable
+private fun SettingsApp(tick: Int, start: String?) {
+    val ctx = LocalContext.current
+    var screen by rememberSaveable { mutableStateOf(if (start == "updates") Screen.Updates else Screen.Main) }
+    val back = { screen = Screen.Main }
+    // the phone's own accent colour (Material You / ColorOS theme colour) for switches, sliders, links
+    val accent = remember(tick) {
+        try {
+            io.github.tianli0.coui17.patterns.Accent(
+                Color(ctx.getColor(android.R.color.system_accent1_600)),
+                Color(ctx.getColor(android.R.color.system_accent1_300)),
+            )
+        } catch (_: Throwable) {
+            io.github.tianli0.coui17.patterns.Accent.Blue
+        }
+    }
+    COUI17Theme(accent = accent, platformMaterials = true) {
+        BackHandler(enabled = screen != Screen.Main) { back() }
+        Box(Modifier.fillMaxSize().background(pageContainerColor())) {
+            CompositionLocalProvider(LocalBlurEnabled provides true) {
+                AnimatedContent(
+                    targetState = screen,
+                    transitionSpec = {
+                        val push = targetState.ordinal > initialState.ordinal
+                        val o = spring<IntOffset>(dampingRatio = 1f, stiffness = 380f)
+                        (slideInHorizontally(o) { if (push) it / 4 else -it / 4 } + fadeIn()) togetherWith
+                            (slideOutHorizontally(o) { if (push) -it / 4 else it / 4 } + fadeOut())
+                    },
+                    label = "page",
+                ) { s ->
+                    when (s) {
+                        Screen.Main -> MainPage(tick) { screen = it }
+                        Screen.Shortcut -> ShortcutPage(back)
+                        Screen.Delay -> DelayPage(back)
+                        Screen.Style -> StylePage(back)
+                        Screen.History -> HistoryPage(back)
+                        Screen.Updates -> UpdatesPage(back, tick)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- shared rows
+
+@Composable
+private fun PageList(content: LazyListScope.() -> Unit) {
+    LazyColumn(
+        state = rememberPageListState(),
+        modifier = Modifier.fillMaxWidth().pageScroll(),
+        contentPadding = pageListPadding(),
+        flingBehavior = pageFlingBehavior(),
+        content = content,
+    )
+}
+
+/** A switch bound to a saved setting. */
+@Composable
+private fun PrefSwitch(
+    title: String, key: String, pos: CardListPosition, summary: String? = null,
+    icon: (@Composable () -> Unit)? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit = {},
+) {
+    val ctx = LocalContext.current
+    var v by remember(key) { mutableStateOf(Prefs.on(ctx, key)) }
+    SwitchPreference(
+        checked = v,
+        onCheckedChange = { v = it; Prefs.set(ctx, key, it); onChange(it) },
+        title = title,
+        summary = summary,
+        startAction = icon,
+        cardListPosition = pos,
+        enabled = enabled,
+    )
+}
+
+/** The leading glyph of a settings row: a white icon on a coloured ColorOS squircle. */
+@Composable
+private fun IconTile(icon: ImageVector, color: Color) {
+    Box(Modifier.size(30.dp).background(color, SquircleShape(8.dp)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+    }
+}
+
+private fun tile(icon: ImageVector, color: Long): @Composable () -> Unit = { IconTile(icon, Color(color)) }
+
+/**
+ * A settings row. Rows that do something get COUI's arrow; rows that only show a value
+ * (Installed, Latest...) or can't be used right now get no arrow.
+ */
+@Composable
+private fun ArrowPreference(
+    title: String,
+    summary: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    cardListPosition: CardListPosition = CardListPosition.None,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    statusText: String? = null,
+) {
+    if (onClick != null && enabled) {
+        CouiArrowPreference(
+            title = title, summary = summary, startAction = startAction,
+            cardListPosition = cardListPosition, onClick = onClick, statusText = statusText,
+        )
+        return
+    }
+    BasicComponent(
+        title = title, summary = summary, startAction = startAction,
+        cardListPosition = cardListPosition, enabled = enabled,
+        endActions = if (statusText == null) null else ({
+            Text(
+                text = statusText,
+                modifier = Modifier.padding(start = 24.dp, end = 4.dp).widthIn(max = 162.dp).align(Alignment.CenterVertically),
+                style = COUITheme.textStyles.body2,
+                color = COUITheme.colorScheme.onSurfaceSecondary,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }),
+    )
+}
+
+/** A confirmation window. */
+@Composable
+private fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(pageContainerColor(), RoundedCornerShape(28.dp))
+                .padding(top = 22.dp, bottom = 6.dp),
+        ) {
+            Text(text = title, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 24.dp))
+            Text(text = text, fontSize = 14.sp, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp))
+            GroupCard(bottom = 10.dp) {
+                ArrowPreference(title = action, cardListPosition = cardListPositionOf(0, 2), onClick = { onConfirm(); onDismiss() })
+                ArrowPreference(title = "Cancel", cardListPosition = cardListPositionOf(1, 2), onClick = onDismiss)
+            }
+        }
+    }
+}
+
+/** A block of explanation text inside a card. */
+@Composable
+private fun Note(text: String) {
+    GroupCard { Text(text = text, fontSize = 14.sp, modifier = Modifier.padding(16.dp)) }
+}
+
+/** A light tick for each slider step. */
+private fun tick(ctx: Context) {
+    val v = (ctx as? android.app.Activity)?.window?.decorView ?: return
+    v.performHapticFeedback(
+        if (Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+        else android.view.HapticFeedbackConstants.CLOCK_TICK,
+    )
+}
+
+private fun open(ctx: Context, i: Intent) {
+    try {
+        ctx.startActivity(i)
+    } catch (_: Exception) {
+        try {
+            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+        } catch (_: Exception) {
+        }
+    }
+}
+
+/** Keeper's own accessibility page (where its shortcut switch is), or the accessibility list. */
+private fun openShortcutSettings(ctx: Context) {
+    val comp = ComponentName(ctx, KeeperService::class.java).flattenToString()
+    try {
+        ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).putExtra(Intent.EXTRA_COMPONENT_NAME, comp))
+    } catch (_: Exception) {
+        open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+}
+
+private fun openPhoneManager(ctx: Context) {
+    for (pkg in listOf("com.coloros.phonemanager", "com.oplus.phonemanager", "com.oppo.safe")) {
+        val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: continue
+        try {
+            ctx.startActivity(i)
+            return
+        } catch (_: Exception) {
+        }
+    }
+    open(ctx, Intent(Settings.ACTION_SETTINGS))
+}
+
+private fun a11yOn(ctx: Context): Boolean {
+    if (KeeperService.instance != null) return true
+    val enabled = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+    val me = ComponentName(ctx, KeeperService::class.java)
+    return enabled.split(':').any { it.equals(me.flattenToString(), true) || it.equals(me.flattenToShortString(), true) }
+}
+
+private fun delayName(ms: Int) = when (ms) {
+    0 -> "No Delay"
+    1000 -> "1 second"
+    else -> "$ms ms"
+}
+
+private fun styleName(s: Int) = if (s == Prefs.STYLE_THIN) "Thin White Border" else "Border with Handles"
+
+// ---------------------------------------------------------------- main
+
+@Composable
+private fun MainPage(tick: Int, go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val pkgUri = Uri.parse("package:" + ctx.packageName)
+    val a11y = remember(tick) { a11yOn(ctx) }
+    val historyCount = remember(tick) { History.list(ctx).size }
+    val delay = remember(tick) { Prefs.delay(ctx) }
+    val style = remember(tick) { Prefs.style(ctx) }
+    var snap by remember { mutableIntStateOf(Prefs.snap(ctx)) }
+    var qrOn by remember { mutableStateOf(Prefs.on(ctx, Prefs.QR)) }
+    var listed by remember { mutableStateOf(SnipActivity.listed(ctx)) }
+    var closed by remember { mutableIntStateOf(0) }
+    val pinsNow = remember(tick, closed) { KeeperService.instance?.pins?.size ?: PinStore(ctx).loadStates().size }
+
+    Page(title = "Keeper", immersive = true) {
+        StretchList {
+            if (!a11y) {
+                item { Warning { openShortcutSettings(ctx) } }
+                item { SectionHeader("Setup") }
+                item {
+                    GroupCard {
+                        ArrowPreference(
+                            title = "Accessibility",
+                            summary = "Lets Keeper take the screenshot and keep snips on top of everything. It reads nothing on your screen.",
+                            startAction = tile(COUIIcons.SettingsIcon, 0xFF8E8E93),
+                            statusText = "Set up",
+                            cardListPosition = cardListPositionOf(0, 3),
+                            onClick = { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                        )
+                        ArrowPreference(
+                            title = "Allow Restricted Settings",
+                            summary = "Switch greyed out? Android blocks it for apps not from the Play Store. In App Info, tap ⋮ (top right), then Allow restricted settings.",
+                            startAction = tile(COUIIcons.Help, 0xFFFF9500),
+                            cardListPosition = cardListPositionOf(1, 3),
+                            onClick = { open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)) },
+                        )
+                        ArrowPreference(
+                            title = "Phone Manager",
+                            summary = "ColorOS may warn about Keeper or switch it off because it uses Accessibility. Choose to trust or allow it, then turn Keeper back on.",
+                            startAction = tile(COUIIcons.Ok, 0xFF34C759),
+                            cardListPosition = cardListPositionOf(2, 3),
+                            onClick = { openPhoneManager(ctx) },
+                        )
+                    }
+                }
+            }
+
+            item { SectionHeader("Start a Snip") }
+            item {
+                GroupCard {
+                    val tileRow = Build.VERSION.SDK_INT >= 33
+                    val n = if (tileRow) 4 else 3
+                    var i = 0
+                    ArrowPreference(
+                        title = "Shortcut Guide",
+                        summary = "Accessibility button, 2-finger swipe, volume keys, side key and more, for your phone",
+                        startAction = tile(COUIIcons.Help, 0xFF0A84FF),
+                        cardListPosition = cardListPositionOf(i++, n),
+                        onClick = { go(Screen.Shortcut) },
+                    )
+                    if (tileRow) {
+                        ArrowPreference(
+                            title = "Add Quick Settings Tile",
+                            startAction = tile(COUIIcons.Add, 0xFF34C759),
+                            cardListPosition = cardListPositionOf(i++, n),
+                            onClick = { addTile(ctx) },
+                        )
+                    }
+                    SwitchPreference(
+                        checked = listed,
+                        onCheckedChange = { listed = it; SnipActivity.listed(ctx, it) },
+                        title = "Snip in App List",
+                        summary = "Adds a Keeper Snip app, so the side key, Quick Tap or automation apps can start a snip.",
+                        startAction = tile(COUIIcons.Home, 0xFF5856D6),
+                        cardListPosition = cardListPositionOf(i++, n),
+                    )
+                    PrefSwitch(
+                        "Edge Handle", Prefs.EDGE, cardListPositionOf(i, n),
+                        summary = "A thin tab on the right edge. Tap to snip, drag to move it.",
+                        icon = tile(COUIIcons.Sidebar, 0xFFFF9500),
+                    )
+                }
+            }
+
+            item { SectionHeader("Snipping") }
+            item {
+                GroupCard {
+                    val n = 4
+                    ArrowPreference(
+                        title = "Screenshot Delay",
+                        startAction = tile(COUIIcons.Timer, 0xFFFF9500),
+                        statusText = delayName(delay),
+                        cardListPosition = cardListPositionOf(0, n),
+                        onClick = { go(Screen.Delay) },
+                    )
+                    PrefSwitch("Copy to Clipboard", Prefs.COPY, cardListPositionOf(1, n),
+                        summary = "Every new snip is also copied as an image.", icon = tile(COUIIcons.Copy, 0xFF30B0C7))
+                    PrefSwitch("Keep Old Snips", Prefs.KEEP_OLD, cardListPositionOf(2, n),
+                        summary = "Off: a new snip replaces the ones on screen.", icon = tile(COUIIcons.Layers, 0xFFFF375F))
+                    PrefSwitch("Keep Previous Crop Area", Prefs.KEEP_AREA, cardListPositionOf(3, n),
+                        summary = "The crop screen opens with your last area selected.", icon = tile(COUIIcons.Cut, 0xFF5E5CE6))
+                }
+            }
+
+            item { SectionHeader("Selection") }
+            item {
+                GroupCard {
+                    val n = 3
+                    ArrowPreference(
+                        title = "Selection Style",
+                        startAction = tile(COUIIcons.Theme, 0xFFAF52DE),
+                        statusText = styleName(style),
+                        cardListPosition = cardListPositionOf(0, n),
+                        onClick = { go(Screen.Style) },
+                    )
+                    PrefSwitch("Cropping Guidelines", Prefs.GRID, cardListPositionOf(1, n),
+                        summary = "Camera-style grid of 9 that follows the area.", icon = tile(COUIIcons.GridView, 0xFF64748B))
+                    SliderPreference(
+                        value = snap.toFloat(),
+                        onValueChange = {
+                            val nv = (it / 4f).roundToInt() * 4
+                            if (nv != snap) tick(ctx)
+                            snap = nv
+                            Prefs.snap(ctx, snap)
+                        },
+                        title = "Snap to Edges",
+                        startAction = tile(COUIIcons.HorizontalSplit, 0xFF0A84FF),
+                        valueText = if (snap == 0) "Off" else "$snap dp",
+                        valueRange = 0f..Prefs.SNAP_MAX.toFloat(),
+                        steps = Prefs.SNAP_MAX / 4 - 1,
+                        cardListPosition = cardListPositionOf(2, n),
+                    )
+                }
+            }
+
+            item { SectionHeader("Snips") }
+            item {
+                GroupCard {
+                    val n = 3
+                    PrefSwitch("Rounded Snip Corners", Prefs.ROUND, cardListPositionOf(0, n), icon = tile(COUIIcons.Favorites, 0xFFFF6B3D))
+                    PrefSwitch("Shadow", Prefs.SHADOW, cardListPositionOf(1, n),
+                        summary = "A soft shadow so snips stand out from the real screen.", icon = tile(COUIIcons.Background, 0xFF8E5CF7))
+                    PrefSwitch("Enable Animations", Prefs.ANIM, cardListPositionOf(2, n), icon = tile(COUIIcons.Play, 0xFF34C759))
+                }
+            }
+
+            item { SectionHeader("QR Codes") }
+            item {
+                GroupCard {
+                    val n = 3
+                    PrefSwitch("Read QR Codes", Prefs.QR, cardListPositionOf(0, n),
+                        summary = "Each snip is checked for a QR code, on the phone. Long-press the snip to open or copy it.",
+                        icon = tile(COUIIcons.Scan, 0xFF0A84FF)) { qrOn = it }
+                    PrefSwitch("Open Links Automatically", Prefs.QR_OPEN, cardListPositionOf(1, n),
+                        summary = "A QR link opens in your default browser right away.",
+                        icon = tile(COUIIcons.Link, 0xFF30D158), enabled = qrOn)
+                    PrefSwitch("Remove Snip After Reading", Prefs.QR_REMOVE, cardListPositionOf(2, n),
+                        summary = "The snip goes away once its QR code is read. If the code is not opened, its text is copied.",
+                        icon = tile(COUIIcons.Remove, 0xFFFF3B30), enabled = qrOn)
+                }
+            }
+
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "History",
+                        startAction = tile(COUIIcons.Recent, 0xFFFF9F0A),
+                        statusText = if (Prefs.on(ctx, Prefs.HISTORY)) "$historyCount" else "Off",
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = { go(Screen.History) },
+                    )
+                    ArrowPreference(
+                        title = "Close All Snips",
+                        startAction = tile(COUIIcons.Close, 0xFF8E8E93),
+                        statusText = if (pinsNow > 0) "$pinsNow" else "None",
+                        enabled = pinsNow > 0,
+                        cardListPosition = cardListPositionOf(1, 2),
+                        onClick = {
+                            val svc = KeeperService.instance
+                            if (svc != null) svc.closeAll() else PinStore(ctx).clear()
+                            closed++
+                        },
+                    )
+                }
+            }
+            item {
+                GroupCard {
+                    val updateReady = remember(tick) { Updater.available(ctx) }
+                    ArrowPreference(
+                        title = "Updates",
+                        startAction = tile(COUIIcons.Update, 0xFF34C759),
+                        statusText = if (updateReady) "Update available" else null,
+                        cardListPosition = cardListPositionOf(0, 1),
+                        onClick = { go(Screen.Updates) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun addTile(ctx: Context) {
+    if (Build.VERSION.SDK_INT < 33) return
+    try {
+        ctx.getSystemService(StatusBarManager::class.java)?.requestAddTileService(
+            ComponentName(ctx, CaptureTile::class.java),
+            ctx.getString(R.string.tile_label),
+            android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_pin),
+            ctx.mainExecutor,
+        ) { }
+    } catch (_: Exception) {
+    }
+}
+
+/** A red notice at the top while Keeper's accessibility service is off. */
+@Composable
+private fun Warning(onFix: () -> Unit) {
+    val red = Color(0xFFE5483B)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PageDefaults.CardGutter)
+            .padding(bottom = PageDefaults.GroupSpacing)
+            .background(red.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onFix() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.padding(start = 14.dp).size(width = 4.dp, height = 44.dp).background(red, RoundedCornerShape(2.dp)))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 14.dp)) {
+            Text(text = "Keeper can't snip right now", color = red, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(text = "Its accessibility service is off. Phone Manager may have switched it off. Tap to fix.", fontSize = 13.sp)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- hero
+
+/**
+ * The main page's list, led by a wide card with Keeper's pin. Pulling down past the top stretches
+ * the card (with resistance) and the pin grows; letting go springs it back, like ColorOS.
+ */
+@Composable
+private fun StretchList(content: LazyListScope.() -> Unit) {
+    val scope = rememberCoroutineScope()
+    val pull = remember { Animatable(0f) }
+    val conn = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && pull.value > 0f) {
+                    val c = maxOf(available.y, -pull.value)
+                    scope.launch { pull.snapTo(pull.value + c) }
+                    return Offset(0f, c)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && source == NestedScrollSource.UserInput) {
+                    val resist = 0.55f / (1f + pull.value / 380f)   // the further you pull, the harder it gets
+                    scope.launch { pull.snapTo(pull.value + available.y * resist) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pull.value > 0f) {
+                    pull.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 260f))
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+    LazyColumn(
+        state = rememberPageListState(),
+        modifier = Modifier.fillMaxWidth().pageScroll().nestedScroll(conn),
+        contentPadding = pageListPadding(),
+        flingBehavior = pageFlingBehavior(),
+    ) {
+        item { Hero(pull.value) }
+        content()
+    }
+}
+
+/** A minimal landscape card with Keeper's pin and a soft accent glow. */
+@Composable
+private fun Hero(pull: Float) {
+    val ctx = LocalContext.current
+    val glow = remember { try { Color(ctx.getColor(android.R.color.system_accent1_400)) } catch (_: Throwable) { Color(0xFF3D8BFF) } }
+    val extra = with(LocalDensity.current) { pull.toDp() }
+    val shape = RoundedCornerShape(28.dp)
+    val breath by rememberInfiniteTransition(label = "hero").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breath",
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PageDefaults.CardGutter)
+            .padding(bottom = PageDefaults.GroupSpacing)
+            .height(190.dp + extra)
+            .clip(shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Color(0xFF050507))
+            drawRect(
+                Brush.radialGradient(
+                    listOf(glow.copy(alpha = 0.36f + 0.06f * breath), glow.copy(alpha = 0.10f), Color.Transparent),
+                    center = center, radius = size.width * 0.58f,
+                ),
+            )
+        }
+        val z = 1f + pull / 650f   // the pin grows as you pull
+        androidx.compose.foundation.Image(
+            painter = painterResource(R.drawable.ic_pin),
+            contentDescription = null,
+            modifier = Modifier.size(62.dp * z * (1f + 0.02f * breath)),
+            colorFilter = ColorFilter.tint(Color.White),
+        )
+    }
+}
+
+// ---------------------------------------------------------------- shortcut guide
+
+@Composable
+private fun ShortcutPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    Page(title = "Shortcut Guide", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Open Keeper's Shortcut Settings",
+                        summary = "Turn on the Keeper shortcut and pick how it starts. Every choice starts a snip.",
+                        startAction = tile(COUIIcons.SettingsIcon, 0xFF0A84FF),
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = { openShortcutSettings(ctx) },
+                    )
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        ArrowPreference(
+                            title = "Add Quick Settings Tile",
+                            startAction = tile(COUIIcons.Add, 0xFF34C759),
+                            cardListPosition = cardListPositionOf(1, 2),
+                            onClick = { addTile(ctx) },
+                        )
+                    } else {
+                        ArrowPreference(title = "Quick Settings Tile", summary = "Edit your Quick Settings and drag the Keeper tile in.",
+                            startAction = tile(COUIIcons.Add, 0xFF34C759), cardListPosition = cardListPositionOf(1, 2))
+                    }
+                }
+            }
+            item { SectionHeader("Shortcuts every phone has") }
+            item {
+                Note(
+                    "• Accessibility button: a floating button, or a button in the navigation bar with 3-button navigation.\n" +
+                        "• Swipe up with 2 fingers from the bottom (3 fingers when TalkBack is on). Needs gesture navigation.\n" +
+                        "• Hold both volume keys for about 3 seconds. Android asks once to confirm the first time.\n" +
+                        "• Long-press the Keeper icon and tap Snip, or drag Snip to your home screen."
+                )
+            }
+            item { SectionHeader("ColorOS, OxygenOS, realme UI") }
+            item {
+                Note(
+                    "Settings › Accessibility & convenience › Accessibility › Keeper › Keeper shortcut. " +
+                        "Choose the accessibility button, swipe up with 2 fingers, or hold volume keys."
+                )
+            }
+            item { SectionHeader("Samsung One UI") }
+            item {
+                Note(
+                    "Settings › Accessibility › Installed apps › Keeper › Keeper shortcut. " +
+                        "Choose the accessibility button, swipe up with 2 fingers, side and volume up keys, or volume up and down keys.\n\n" +
+                        "Side key: turn on Snip in App List, then Settings › Advanced features › Side button › Double press › Open app › Keeper Snip."
+                )
+            }
+            item { SectionHeader("Pixel and stock Android") }
+            item {
+                Note(
+                    "Settings › Accessibility › Keeper › Keeper shortcut.\n\n" +
+                        "Back tap: turn on Snip in App List, then Settings › System › Gestures › Quick Tap › Open app › Keeper Snip."
+                )
+            }
+            item { SectionHeader("Xiaomi HyperOS, MIUI") }
+            item {
+                Note("Settings › Additional settings › Accessibility › Downloaded apps › Keeper › Keeper shortcut.")
+            }
+            item { SectionHeader("Anything else") }
+            item {
+                Note(
+                    "Any feature that can open an app can start a snip: turn on Snip in App List and pick Keeper Snip " +
+                        "(Good Lock RegiStar back tap, Tasker, Shortcuts apps...). Menu names change a little between versions."
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- delay, style
+
+@Composable
+private fun DelayPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    var cur by remember { mutableIntStateOf(Prefs.delay(ctx)) }
+    Page(title = "Screenshot Delay", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    Prefs.DELAYS.forEachIndexed { i, ms ->
+                        RadioButtonPreference(
+                            title = delayName(ms),
+                            summary = if (i == 0) "Keeper still waits for the Quick Settings panel to close" else null,
+                            selected = ms == cur,
+                            onClick = { cur = ms; Prefs.delay(ctx, ms) },
+                            cardListPosition = cardListPositionOf(i, Prefs.DELAYS.size),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StylePage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    var cur by remember { mutableIntStateOf(Prefs.style(ctx)) }
+    val rows = listOf(
+        Triple(Prefs.STYLE_THIN, styleName(Prefs.STYLE_THIN), "A single thin line around the area"),
+        Triple(Prefs.STYLE_HANDLES, styleName(Prefs.STYLE_HANDLES), "A bolder line with round corner handles"),
+    )
+    Page(title = "Selection Style", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    rows.forEachIndexed { i, (key, name, sum) ->
+                        RadioButtonPreference(
+                            title = name,
+                            summary = sum,
+                            selected = key == cur,
+                            startAction = { StyleGlyph(key) },
+                            onClick = { cur = key; Prefs.style(ctx, key) },
+                            cardListPosition = cardListPositionOf(i, rows.size),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A tiny picture of a selection style. */
+@Composable
+private fun StyleGlyph(style: Int) {
+    val ink = COUITheme.colorScheme.onSurfaceSecondary
+    Canvas(Modifier.size(30.dp)) {
+        val m = 5.dp.toPx()
+        val tl = Offset(m, m)
+        val sz = androidx.compose.ui.geometry.Size(size.width - 2 * m, size.height - 2 * m)
+        if (style == Prefs.STYLE_THIN) {
+            drawRect(ink, tl, sz, style = Stroke(1.dp.toPx()))
+        } else {
+            drawRect(ink, tl, sz, style = Stroke(2.dp.toPx()))
+            val r = 2.6.dp.toPx()
+            listOf(tl, Offset(m + sz.width, m), Offset(m, m + sz.height), Offset(m + sz.width, m + sz.height))
+                .forEach { drawCircle(ink, r, it) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- history
+
+@Composable
+private fun HistoryPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var gen by remember { mutableIntStateOf(0) }
+    var on by remember { mutableStateOf(Prefs.on(ctx, Prefs.HISTORY)) }
+    var limit by remember { mutableIntStateOf(Prefs.historyLimit(ctx)) }
+    var askDelete by remember { mutableStateOf(false) }
+    val files by produceState(emptyList<File>(), gen) { value = withContext(Dispatchers.IO) { History.list(ctx) } }
+
+    if (askDelete) {
+        Confirm(
+            "Delete History?", "All ${files.size} snips in History are deleted. This can't be undone. Snips on screen stay.", "Delete",
+            onConfirm = { scope.launch { withContext(Dispatchers.IO) { History.clear(ctx) }; gen++ } },
+        ) { askDelete = false }
+    }
+
+    Page(title = "History", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    SwitchPreference(
+                        checked = on,
+                        onCheckedChange = { on = it; Prefs.set(ctx, Prefs.HISTORY, it) },
+                        title = "Save History",
+                        summary = "Keeps a copy of each snip on the phone. Tap one below to pin it again.",
+                        startAction = tile(COUIIcons.Recent, 0xFFFF9F0A),
+                        cardListPosition = cardListPositionOf(0, 2),
+                    )
+                    ArrowPreference(
+                        title = "Delete History",
+                        startAction = tile(COUIIcons.Delete, 0xFFFF3B30),
+                        statusText = if (files.isEmpty()) "Empty" else "${files.size}",
+                        enabled = files.isNotEmpty(),
+                        cardListPosition = cardListPositionOf(1, 2),
+                        onClick = { askDelete = true },
+                    )
+                }
+            }
+            item { SectionHeader("Keep the Last") }
+            item {
+                GroupCard {
+                    Prefs.HISTORY_LIMITS.forEachIndexed { i, n ->
+                        RadioButtonPreference(
+                            title = "$n Snips",
+                            selected = n == limit,
+                            onClick = {
+                                limit = n
+                                Prefs.historyLimit(ctx, n)
+                                scope.launch { withContext(Dispatchers.IO) { History.trim(ctx) }; gen++ }
+                            },
+                            cardListPosition = cardListPositionOf(i, Prefs.HISTORY_LIMITS.size),
+                        )
+                    }
+                }
+            }
+            if (files.isNotEmpty()) {
+                item { SectionHeader("Snips") }
+                val rows = files.chunked(3)
+                items(rows.size) { r ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rows[r].forEach { f ->
+                            Thumb(f, Modifier.weight(1f).aspectRatio(1f)) {
+                                val svc = KeeperService.instance
+                                if (svc == null) {
+                                    open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                } else {
+                                    svc.pinFromHistory(f)
+                                    (ctx as? android.app.Activity)?.moveTaskToBack(true)
+                                }
+                            }
+                        }
+                        repeat(3 - rows[r].size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Thumb(file: File, modifier: Modifier, onClick: () -> Unit) {
+    val bmp by produceState<Bitmap?>(null, file) { value = withContext(Dispatchers.IO) { History.thumb(file, 360) } }
+    val shape = SquircleShape(14.dp)
+    Box(modifier.clip(shape).background(Color(0x22888888), shape).clickable(onClick = onClick)) {
+        bmp?.let {
+            androidx.compose.foundation.Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- updates
+
+@Composable
+private fun UpdatesPage(back: () -> Unit, tick: Int) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current = remember { Updater.current(ctx) }
+    var gen by remember { mutableIntStateOf(0) }   // re-read the saved check after each check
+    val latest = remember(gen) { Updater.latest(ctx) }
+    val notes = remember(gen) { Updater.notes(ctx) }
+    val checked = remember(gen) { Updater.checked(ctx) }
+    val available = remember(gen) { Updater.available(ctx) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf<String?>(null) }
+    var auto by remember { mutableStateOf(Updater.auto(ctx)) }
+    var notifyAsked by remember { mutableIntStateOf(0) }
+
+    fun check() {
+        if (busy) return
+        busy = true; status = "Checking…"
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { Updater.check(ctx) }
+            gen++
+            status = when {
+                r == null -> "Couldn't check"
+                Updater.newer(r, current) -> "Update available"
+                else -> "Up to date"
+            }
+            busy = false
+        }
+    }
+
+    fun install() {
+        if (busy) return
+        busy = true; progress = "Downloading…"
+        scope.launch {
+            val f = withContext(Dispatchers.IO) { Updater.download(ctx) { p -> if (p >= 0) progress = "$p%" } }
+            progress = if (f == null) "Download failed" else (withContext(Dispatchers.IO) { Updater.install(ctx, f) } ?: "Installing…")
+            busy = false
+        }
+    }
+
+    Page(title = "Updates", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    ArrowPreference(title = "Installed", statusText = current, startAction = tile(COUIIcons.Ok, 0xFF34C759), cardListPosition = cardListPositionOf(0, 2))
+                    ArrowPreference(
+                        title = "Latest",
+                        startAction = tile(COUIIcons.Update, 0xFF0A84FF),
+                        statusText = latest ?: "Not checked yet",
+                        summary = if (checked > 0) "Checked " + android.text.format.DateUtils.getRelativeTimeSpanString(checked) else null,
+                        cardListPosition = cardListPositionOf(1, 2),
+                    )
+                }
+            }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Check Now",
+                        startAction = tile(COUIIcons.Refresh, 0xFF0A84FF),
+                        statusText = status,
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = { check() },
+                    )
+                    ArrowPreference(
+                        title = if (available) "Download and Install $latest" else "Download and Install",
+                        startAction = tile(COUIIcons.Download, 0xFF30B0C7),
+                        summary = if (available) "Downloads inside Keeper, checks it is signed with Keeper's key, then Android asks you to confirm." else "No update to install.",
+                        statusText = progress,
+                        enabled = available && !busy,
+                        cardListPosition = cardListPositionOf(1, 2),
+                        onClick = { install() },
+                    )
+                }
+            }
+            if (available && notes.isNotBlank()) {
+                item { SectionHeader("What's new in $latest") }
+                item {
+                    GroupCard {
+                        Text(text = notes.trim(), fontSize = 14.sp, modifier = Modifier.padding(16.dp))
+                    }
+                }
+            }
+            item { SectionHeader("Automatic Check") }
+            item {
+                GroupCard {
+                    val canNotify = remember(gen, notifyAsked, tick) { Updater.canNotify(ctx) }
+                    ArrowPreference(
+                        title = "Update Notifications",
+                        startAction = tile(COUIIcons.Alarm, 0xFFFF3B30),
+                        summary = "One notification when an automatic check finds a new version.",
+                        statusText = if (canNotify) "On" else "Allow",
+                        cardListPosition = cardListPositionOf(0, 1),
+                        onClick = if (canNotify) null else ({
+                            (ctx as? ComponentActivity)?.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2)
+                            notifyAsked++
+                        }),
+                    )
+                }
+            }
+            item {
+                GroupCard {
+                    val modes = listOf("off" to "Off", "1" to "Every Day", "2" to "Every 2 Days", "5" to "Every 5 Days", "7" to "Every Week")
+                    modes.forEachIndexed { i, (key, name) ->
+                        RadioButtonPreference(
+                            title = name,
+                            summary = if (i == 0) "Only when you tap Check Now" else null,
+                            selected = auto == key,
+                            onClick = { auto = key; Updater.auto(ctx, key) },
+                            cardListPosition = cardListPositionOf(i, modes.size),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

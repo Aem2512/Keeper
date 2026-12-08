@@ -8,6 +8,7 @@ import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 
 internal fun Context.dp(v: Float): Float = v * resources.displayMetrics.density
 
@@ -50,3 +51,12 @@ internal fun WindowManager.removeQuietly(view: View) {
     } catch (_: Exception) {
     }
 }
+
+/** Ambient's curves: a long, soft ease-out for things arriving, the standard curve for leaving. */
+internal val EASE = PathInterpolator(0.16f, 1f, 0.3f, 1f)
+internal val STANDARD = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+
+/** Animation length, or 0 when Enable Animations is off (everything then jumps to its end). */
+internal fun Context.dur(ms: Long): Long = if (Prefs.on(this, Prefs.ANIM)) ms else 0L
+
+internal fun Context.animOn(): Boolean = Prefs.on(this, Prefs.ANIM)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+- Settings rebuilt in the ColorOS 17 style (like Ambient), with an icon on every row and a minimal Keeper card on top.
+- More ways to start a snip: Snip in the app icon's long-press menu, an optional Keeper Snip app (for Samsung's side key, Pixel Quick Tap, automation apps), an optional edge handle, and a Shortcut Guide for ColorOS, Samsung, Pixel and Xiaomi.
+- Crop: dragging outside the area now moves it instead of starting a new one. New: cropping guidelines, two selection styles, snap to screen edges, keep the previous crop area.
+- Snips: Original size button in the long-press menu, rounded corners and shadow switches, smoother springy animations (flick a snip and it glides), Enable Animations switch.
+- New: screenshot delay, copy to clipboard after a snip, keep or replace old snips, History (with limit and delete), QR code reading with optional auto-open in the browser and auto-remove.
+- In-app updates: Settings › Updates checks GitHub, downloads, verifies Keeper's key and installs.
+
 ## 0.1.0
 - First version. Snip any part of the screen from the Quick Settings tile or the accessibility shortcut, then keep it floating on top of everything.
 - Pins: drag to move, pinch to resize, double-tap to reset the size, long-press for copy, save, share, opacity, click-through and close.

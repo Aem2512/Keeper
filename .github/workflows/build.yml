@@ -7,29 +7,51 @@ on:
 permissions:
   contents: read
 
+env:
+  # ColorOS 17 component library (community, Apache-2.0), pinned to a commit whose CI passed (same as Ambient).
+  COUI17_SHA: b23fc267a5ebe3a9f8cc2f7daba450b88683b925
+
 jobs:
-  # Builds an unsigned release APK. No access to the signing key or a write token.
+  # Runs third-party build code (COUI17's Gradle scripts). No access to the signing key or a
+  # write token; produces an unsigned APK.
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Checkout COUI17
+        uses: actions/checkout@v4
+        with:
+          repository: TIANLI0/COUI17
+          ref: ${{ env.COUI17_SHA }}
+          path: coui17
+          persist-credentials: false
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.2 build-tools;37.0.0 platform-tools"
 
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
 
       - name: Build unsigned APK
-        run: gradle --no-daemon assembleRelease
+        run: |
+          set -e
+          # The app is built as a module of the COUI17 build, so it uses the same toolchain.
+          cp -r app coui17/keeper
+          echo 'include(":keeper")' >> coui17/settings.gradle.kts
+          cd coui17
+          ./gradlew --no-daemon :keeper:assembleRelease
 
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: coui17/keeper/build/outputs/apk/release/keeper-release-unsigned.apk
           retention-days: 1
 
   # Holds the key. Runs only GitHub's and the Android SDK's own tools.
@@ -48,7 +70,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "build-tools;35.0.0"
+          packages: "build-tools;37.0.0"
 
       - name: Sign
         env:
@@ -59,8 +81,8 @@ jobs:
           if [ -z "$KS_B64" ] || [ -z "$KEEPER_KS_PASS" ]; then echo "Signing secrets are missing"; exit 1; fi
           KS="$RUNNER_TEMP/keeper.p12"
           echo "$KS_B64" | tr -d '[:space:]' | base64 -d > "$KS"
-          BT="$ANDROID_HOME/build-tools/35.0.0"
-          "$BT/zipalign" -p -f 4 app-release-unsigned.apk aligned.apk
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          "$BT/zipalign" -p -f 4 keeper-release-unsigned.apk aligned.apk
           "$BT/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-key-alias keeper --ks-pass env:KEEPER_KS_PASS --out signed.apk aligned.apk
           rm -f "$KS"
           "$BT/apksigner" verify --print-certs signed.apk

@@ -1,20 +1,24 @@
 package keeper.aem
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorSpace
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.animation.DecelerateInterpolator
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -22,9 +26,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Full-screen frozen screenshot. Drag to select, drag the edges or corners to adjust, drag
- * inside to move. Pin with the check button or a double-tap inside the selection. Cancel with
- * the X button, Back, or a tap when nothing is selected. A tap outside a selection clears it.
+ * Full-screen frozen screenshot. Drag to select. With a selection: drag its edges or corners to
+ * resize, drag anywhere else (inside or outside) to move it. Pin with the check button or a
+ * double-tap inside the selection. Cancel with the X button, Back, or a tap when nothing is
+ * selected.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class CropOverlay(
@@ -47,7 +52,7 @@ class CropOverlay(
             return
         }
         view.requestFocus()
-        animateDim(1f, 180) {}
+        animateDim(1f, svc.dur(260), EASE) {}
     }
 
     /** Animated cancel. */
@@ -63,8 +68,9 @@ class CropOverlay(
     private fun close() {
         if (closing || closed) return
         closing = true
-        animateDim(0f, 160) {
-            view.animate().alpha(0f).setDuration(140).withEndAction { finish() }.start()
+        animateDim(0f, svc.dur(180), STANDARD) {
+            view.animate().alpha(0f).setDuration(svc.dur(160)).setInterpolator(STANDARD)
+                .withEndAction { finish() }.start()
         }
     }
 
@@ -76,22 +82,22 @@ class CropOverlay(
         onClosed()
     }
 
-    private fun animateDim(to: Float, ms: Long, end: () -> Unit) {
+    private fun animateDim(to: Float, ms: Long, curve: TimeInterpolator, end: () -> Unit) {
         dimAnim?.cancel()
         dimAnim = ValueAnimator.ofFloat(view.dimT, to).apply {
             duration = ms
-            interpolator = DecelerateInterpolator()
+            interpolator = curve
             addUpdateListener {
                 view.dimT = it.animatedValue as Float
                 view.invalidate()
             }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
+            addListener(object : AnimatorListenerAdapter() {
                 private var cancelled = false
-                override fun onAnimationCancel(animation: android.animation.Animator) {
+                override fun onAnimationCancel(animation: Animator) {
                     cancelled = true
                 }
 
-                override fun onAnimationEnd(animation: android.animation.Animator) {
+                override fun onAnimationEnd(animation: Animator) {
                     if (!cancelled) end()
                 }
             })
@@ -102,19 +108,23 @@ class CropOverlay(
     /** Copies the selected part, adds it as a pin at the same place, and closes. */
     private fun commit(sel: RectF) {
         if (closing || closed) return
-        if (!svc.canAddPin() || view.width == 0 || view.height == 0) {
+        if (view.width == 0 || view.height == 0 || !svc.canAddPin()) {
             view.performHapticFeedback(HapticFeedbackConstants.REJECT)
             return
         }
-        val sx = shot.width / view.width.toFloat()
-        val sy = shot.height / view.height.toFloat()
+        val vw = view.width.toFloat()
+        val vh = view.height.toFloat()
+        Prefs.lastArea(svc, RectF(sel.left / vw, sel.top / vh, sel.right / vw, sel.bottom / vh))
+        val sx = shot.width / vw
+        val sy = shot.height / vh
         val l = (sel.left * sx).roundToInt().coerceIn(0, shot.width - 1)
         val t = (sel.top * sy).roundToInt().coerceIn(0, shot.height - 1)
         val r = (sel.right * sx).roundToInt().coerceIn(l + 1, shot.width)
         val b = (sel.bottom * sy).roundToInt().coerceIn(t + 1, shot.height)
         // Always a separate copy, so recycling the screenshot can never touch the pin.
         val part = try {
-            Bitmap.createBitmap(r - l, b - t, Bitmap.Config.ARGB_8888, true, shot.colorSpace ?: android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)).also {
+            val cs = shot.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB)
+            Bitmap.createBitmap(r - l, b - t, Bitmap.Config.ARGB_8888, true, cs).also {
                 Canvas(it).drawBitmap(shot, Rect(l, t, r, b), Rect(0, 0, r - l, b - t), null)
             }
         } catch (_: Throwable) {
@@ -124,7 +134,7 @@ class CropOverlay(
         val loc = IntArray(2)
         view.getLocationOnScreen(loc)
         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-        svc.addPin(part, loc[0] + sel.left.roundToInt(), loc[1] + sel.top.roundToInt(), 1f / sx)
+        svc.addPin(part, loc[0] + sel.left, loc[1] + sel.top, 1f / sx)
         close()
     }
 
@@ -134,14 +144,27 @@ class CropOverlay(
         private val minSide = svc.dp(24f)
         private val slop = ViewConfiguration.get(svc).scaledTouchSlop.toFloat()
         private val doubleTap = ViewConfiguration.getDoubleTapTimeout().toLong()
+        private val snapPx = svc.dp(Prefs.snap(svc).toFloat())
+        private val selStyle = Prefs.style(svc)
+        private val grid = Prefs.on(svc, Prefs.GRID)
+        private var pendingArea: RectF? = if (Prefs.on(svc, Prefs.KEEP_AREA)) Prefs.lastArea(svc) else null
 
         private val full = RectF()
         private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
         private val dimPaint = Paint().apply { color = Color.BLACK }
         private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = svc.dp(2f)
             color = Color.WHITE
+        }
+        private val gridLight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = svc.dp(1f)
+            color = Color.WHITE
+        }
+        private val gridDark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = svc.dp(1f)
+            color = Color.BLACK
         }
         private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF0202124.toInt() }
@@ -157,8 +180,11 @@ class CropOverlay(
         private var dragged = false
         private var pressed = 0
         private var lastTap = 0L
+        private var snapped = 0
 
         private var barVisible = false
+        private var barT = 0f
+        private var barAnim: ValueAnimator? = null
         private val bar = RectF()
         private val btnClose = RectF()
         private val btnPin = RectF()
@@ -166,6 +192,17 @@ class CropOverlay(
         init {
             isFocusable = true
             isFocusableInTouchMode = true
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            val a = pendingArea ?: return
+            pendingArea = null
+            val r = RectF(a.left * w, a.top * h, a.right * w, a.bottom * h)
+            if (r.intersect(0f, 0f, w.toFloat(), h.toFloat()) && r.width() >= minSide && r.height() >= minSide) {
+                sel = r
+                post { layoutBar() }
+            }
         }
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -198,24 +235,49 @@ class CropOverlay(
             c.restore()
 
             val a = (dimT * 255).roundToInt()
-            border.alpha = a
-            c.drawRect(s, border)
-            handlePaint.alpha = a
-            val hr = svc.dp(5f)
-            c.drawCircle(s.left, s.top, hr, handlePaint)
-            c.drawCircle(s.right, s.top, hr, handlePaint)
-            c.drawCircle(s.left, s.bottom, hr, handlePaint)
-            c.drawCircle(s.right, s.bottom, hr, handlePaint)
+            if (grid) {
+                gridLight.alpha = (a * 0.55f).roundToInt()
+                gridDark.alpha = (a * 0.18f).roundToInt()
+                val o = svc.dp(1f)
+                for (i in 1..2) {
+                    val gx = s.left + s.width() * i / 3f
+                    val gy = s.top + s.height() * i / 3f
+                    c.drawLine(gx + o, s.top, gx + o, s.bottom, gridDark)
+                    c.drawLine(s.left, gy + o, s.right, gy + o, gridDark)
+                    c.drawLine(gx, s.top, gx, s.bottom, gridLight)
+                    c.drawLine(s.left, gy, s.right, gy, gridLight)
+                }
+            }
 
-            if (barVisible) {
-                barPaint.alpha = (dimT * 240).roundToInt()
+            border.alpha = a
+            if (selStyle == Prefs.STYLE_THIN) {
+                border.strokeWidth = svc.dp(1f)
+                c.drawRect(s, border)
+            } else {
+                border.strokeWidth = svc.dp(2f)
+                c.drawRect(s, border)
+                handlePaint.alpha = a
+                val hr = svc.dp(5f)
+                c.drawCircle(s.left, s.top, hr, handlePaint)
+                c.drawCircle(s.right, s.top, hr, handlePaint)
+                c.drawCircle(s.left, s.bottom, hr, handlePaint)
+                c.drawCircle(s.right, s.bottom, hr, handlePaint)
+            }
+
+            if (barT > 0f) {
+                val ba = (a * barT).roundToInt()
+                c.save()
+                val sc = 0.92f + 0.08f * barT
+                c.scale(sc, sc, bar.centerX(), bar.centerY())
+                barPaint.alpha = (ba * 0.94f).roundToInt()
                 c.drawRoundRect(bar, bar.height() / 2, bar.height() / 2, barPaint)
-                drawIcon(c, iconClose, btnClose, a)
-                drawIcon(c, iconPin, btnPin, a)
+                drawIcon(c, iconClose, btnClose, ba)
+                drawIcon(c, iconPin, btnPin, ba)
+                c.restore()
             }
         }
 
-        private fun drawIcon(c: Canvas, d: android.graphics.drawable.Drawable, r: RectF, a: Int) {
+        private fun drawIcon(c: Canvas, d: Drawable, r: RectF, a: Int) {
             val half = svc.dp(12f)
             d.setBounds(
                 (r.centerX() - half).roundToInt(), (r.centerY() - half).roundToInt(),
@@ -225,10 +287,26 @@ class CropOverlay(
             d.draw(c)
         }
 
+        /** Fades the X / pin bar in or out. */
+        private fun setBar(show: Boolean) {
+            if (show == barVisible) return
+            barVisible = show
+            barAnim?.cancel()
+            barAnim = ValueAnimator.ofFloat(barT, if (show) 1f else 0f).apply {
+                duration = svc.dur(if (show) 260 else 120)
+                interpolator = if (show) EASE else STANDARD
+                addUpdateListener {
+                    barT = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+
         private fun layoutBar() {
             val s = sel
             if (s == null) {
-                barVisible = false
+                setBar(false)
                 return
             }
             val bw = svc.dp(120f)
@@ -243,7 +321,7 @@ class CropOverlay(
             bar.set(bx, by, bx + bw, by + bh)
             btnClose.set(bx, by, bx + bw / 2, by + bh)
             btnPin.set(bx + bw / 2, by, bx + bw, by + bh)
-            barVisible = true
+            setBar(true)
         }
 
         private fun hitEdges(s: RectF, x: Float, y: Float): Int {
@@ -257,6 +335,60 @@ class CropOverlay(
             if (inX && abs(y - s.top) < ty) f = f or E_T
             if (inX && abs(y - s.bottom) < ty) f = f or E_B
             return f
+        }
+
+        /** Sticks the given edges to the screen edges when they come within the snap distance. */
+        private fun snapEdges(r: RectF, mask: Int): Int {
+            if (snapPx <= 0f) return 0
+            val w = width.toFloat()
+            val h = height.toFloat()
+            var hit = 0
+            if (mask and E_L != 0 && r.left < snapPx && r.right >= minSide) {
+                r.left = 0f
+                hit = hit or E_L
+            }
+            if (mask and E_R != 0 && w - r.right < snapPx && w - r.left >= minSide) {
+                r.right = w
+                hit = hit or E_R
+            }
+            if (mask and E_T != 0 && r.top < snapPx && r.bottom >= minSide) {
+                r.top = 0f
+                hit = hit or E_T
+            }
+            if (mask and E_B != 0 && h - r.bottom < snapPx && h - r.top >= minSide) {
+                r.bottom = h
+                hit = hit or E_B
+            }
+            return hit
+        }
+
+        /** Moves the whole area against a screen edge when it comes within the snap distance. */
+        private fun snapMove(r: RectF): Int {
+            if (snapPx <= 0f) return 0
+            val w = width.toFloat()
+            val h = height.toFloat()
+            var hit = 0
+            if (r.left < snapPx) {
+                r.offset(-r.left, 0f)
+                hit = hit or E_L
+            } else if (w - r.right < snapPx) {
+                r.offset(w - r.right, 0f)
+                hit = hit or E_R
+            }
+            if (r.top < snapPx) {
+                r.offset(0f, -r.top)
+                hit = hit or E_T
+            } else if (h - r.bottom < snapPx) {
+                r.offset(0f, h - r.bottom)
+                hit = hit or E_B
+            }
+            return hit
+        }
+
+        /** A light tick each time an edge newly sticks. */
+        private fun snapFeedback(hit: Int) {
+            if (hit and snapped.inv() != 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            snapped = hit
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -274,16 +406,15 @@ class CropOverlay(
                         pressed = if (btnPin.contains(x, y)) 2 else 1
                         return true
                     }
-                    mode = if (s == null) {
-                        CREATE
+                    if (s == null) {
+                        mode = CREATE
+                        snapped = 0
                     } else {
                         start.set(s)
                         edges = hitEdges(s, x, y)
-                        when {
-                            edges != 0 -> RESIZE
-                            s.contains(x, y) -> MOVE
-                            else -> CREATE
-                        }
+                        // Edges resize; anywhere else (inside or outside) moves the area.
+                        mode = if (edges != 0) RESIZE else MOVE
+                        snapped = snapEdges(RectF(s), E_L or E_T or E_R or E_B)
                     }
                 }
 
@@ -291,7 +422,7 @@ class CropOverlay(
                     if (pressed != 0) return true
                     if (!dragged && hypot(x - downX, y - downY) > slop) {
                         dragged = true
-                        barVisible = false
+                        setBar(false)
                     }
                     if (!dragged) return true
                     val w = width.toFloat()
@@ -299,13 +430,18 @@ class CropOverlay(
                     val cx = x.coerceIn(0f, w)
                     val cy = y.coerceIn(0f, h)
                     when (mode) {
-                        CREATE -> sel = RectF(min(downX, cx), min(downY, cy), max(downX, cx), max(downY, cy))
+                        CREATE -> {
+                            val r = RectF(min(downX, cx), min(downY, cy), max(downX, cx), max(downY, cy))
+                            snapFeedback(snapEdges(r, E_L or E_T or E_R or E_B))
+                            sel = r
+                        }
                         MOVE -> {
                             val r = RectF(start)
                             r.offset(
                                 (x - downX).coerceIn(-start.left, w - start.right),
                                 (y - downY).coerceIn(-start.top, h - start.bottom)
                             )
+                            snapFeedback(snapMove(r))
                             sel = r
                         }
                         RESIZE -> {
@@ -316,6 +452,7 @@ class CropOverlay(
                             if (edges and E_R != 0) r.right = (start.right + dx).coerceIn(r.left + minSide, w)
                             if (edges and E_T != 0) r.top = (start.top + dy).coerceIn(0f, r.bottom - minSide)
                             if (edges and E_B != 0) r.bottom = (start.bottom + dy).coerceIn(r.top + minSide, h)
+                            snapFeedback(snapEdges(r, edges))
                             sel = r
                         }
                     }
@@ -362,10 +499,8 @@ class CropOverlay(
                         lastTap = now
                     }
                 }
-                s != null -> {
-                    sel = null
-                    barVisible = false
-                }
+                // A tap outside keeps the area; only a drag moves it.
+                s != null -> Unit
                 else -> cancel()
             }
         }
