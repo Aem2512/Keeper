@@ -154,12 +154,12 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
      * it grows on an underdamped spring, so it overshoots a touch past full size and settles.
      */
     private fun reveal() {
-        val from = 0.85f
+        val from = 0.6f
         view.scaleX = from
         view.scaleY = from
         view.animate().alpha(state.alpha).setDuration(240).setInterpolator(EASE).start()
         fun grow(prop: DynamicAnimation.ViewProperty) = SpringAnimation(view, prop).apply {
-            spring = SpringForce(1f).setStiffness(340f).setDampingRatio(0.55f)
+            spring = SpringForce(1f).setStiffness(300f).setDampingRatio(0.64f)
             setStartValue(from)
             start()
         }
@@ -167,7 +167,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         revealY = grow(DynamicAnimation.SCALE_Y)
         val maxBlur = svc.dp(14f)
         revealBlur = ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = 460
+            duration = 520
             interpolator = EASE
             addUpdateListener {
                 val r = maxBlur * (it.animatedValue as Float)

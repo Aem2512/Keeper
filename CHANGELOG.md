@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.3
+- The snip entrance starts smaller (60%), so it grows more before its small bounce.
+
 ## 0.2.2
 - New snip entrance, inspired by the original 3D Touch peek: the snip comes into focus out of a blur and grows with a small springy bounce.
 - Crop screen: a double-tap on the dark part now pins the area too (as well as inside it).
