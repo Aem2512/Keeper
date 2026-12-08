@@ -11,7 +11,11 @@ import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -78,6 +82,7 @@ class CropOverlay(
         if (closed) return
         closed = true
         svc.wm.removeQuietly(view)
+        view.release()
         if (!shot.isRecycled) shot.recycle()
         onClosed()
     }
@@ -174,9 +179,26 @@ class CropOverlay(
             color = Color.BLACK
         }
         private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF0202124.toInt() }
-        private val iconClose = svc.getDrawable(R.drawable.ic_close)!!.mutate().apply { setTint(Color.WHITE) }
-        private val iconPin = svc.getDrawable(R.drawable.ic_pin)!!.mutate().apply { setTint(Color.WHITE) }
+        // ColorOS glass bar: a real blur of the frozen screenshot behind it, a tint and a hairline.
+        private val glass = Glass(svc)
+        private val small: Bitmap? = try {
+            Bitmap.createScaledBitmap(shot, max(1, shot.width / 4), max(1, shot.height / 4), true)
+        } catch (_: Throwable) {
+            null
+        }
+        private val blurNode = RenderNode("barBlur")
+        private var blurReady = false
+        private val barPath = Path()
+        private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = svc.dp(1f)
+        }
+        private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val iconClose = svc.getDrawable(R.drawable.ic_close)!!.mutate()
+        private val iconPin = svc.getDrawable(R.drawable.ic_pin)!!.mutate()
+        private var pressT = 0f
+        private var pressAnim: ValueAnimator? = null
 
         private var sel: RectF? = null
         private var mode = 0
@@ -201,8 +223,50 @@ class CropOverlay(
             isFocusableInTouchMode = true
         }
 
+        /** Records the blurred screenshot once; the bar shows it through its rounded shape. */
+        private fun buildBlur(w: Int, h: Int) {
+            val src = small ?: return
+            if (w <= 0 || h <= 0) return
+            try {
+                blurNode.setPosition(0, 0, w, h)
+                val r = svc.dp(26f)
+                blurNode.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
+                val rc = blurNode.beginRecording(w, h)
+                rc.drawBitmap(src, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+                blurNode.endRecording()
+                blurReady = true
+            } catch (_: Throwable) {
+                blurReady = false
+            }
+        }
+
+        /** Recycles the small copy used for the blur. */
+        fun release() {
+            blurReady = false
+            try {
+                blurNode.discardDisplayList()
+            } catch (_: Throwable) {
+            }
+            small?.recycle()
+        }
+
+        /** The pressed button sinks a little and its circle darkens (ColorOS feedback). */
+        private fun animatePress(down: Boolean) {
+            pressAnim?.cancel()
+            pressAnim = ValueAnimator.ofFloat(pressT, if (down) 1f else 0f).apply {
+                duration = if (down) 110 else 300
+                interpolator = EASE
+                addUpdateListener {
+                    pressT = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
+            buildBlur(w, h)
             val a = pendingArea ?: return
             pendingArea = null
             val r = RectF(a.left * w, a.top * h, a.right * w, a.bottom * h)
@@ -271,17 +335,56 @@ class CropOverlay(
                 c.drawCircle(s.right, s.bottom, hr, handlePaint)
             }
 
-            if (barT > 0f) {
-                val ba = (a * barT).roundToInt()
+            if (barT > 0f) drawBar(c, (a * barT).roundToInt())
+        }
+
+        private fun drawBar(c: Canvas, alpha: Int) {
+            val layer = c.saveLayerAlpha(bar.left - 4, bar.top - 4, bar.right + 4, bar.bottom + 4, alpha)
+            val sc = 0.9f + 0.1f * barT
+            c.scale(sc, sc, bar.centerX(), bar.centerY())
+            val r = bar.height() / 2
+            barPath.reset()
+            barPath.addRoundRect(bar, r, r, Path.Direction.CW)
+            val blurred = blurReady && c.isHardwareAccelerated
+            if (blurred) {
                 c.save()
-                val sc = 0.92f + 0.08f * barT
-                c.scale(sc, sc, bar.centerX(), bar.centerY())
-                barPaint.alpha = (ba * 0.94f).roundToInt()
-                c.drawRoundRect(bar, bar.height() / 2, bar.height() / 2, barPaint)
-                drawIcon(c, iconClose, btnClose, ba)
-                drawIcon(c, iconPin, btnPin, ba)
+                c.clipPath(barPath)
+                c.drawRenderNode(blurNode)
                 c.restore()
             }
+            tintPaint.color = if (blurred) glass.tint else glass.tintNoBlur
+            c.drawPath(barPath, tintPaint)
+            edgePaint.color = glass.edge
+            c.drawPath(barPath, edgePaint)
+
+            val cr = svc.dp(20f)
+            // X: a plain round button; its circle shows while pressed.
+            val pc = if (pressed == 1) pressT else 0f
+            if (pc > 0f) {
+                circlePaint.color = glass.press
+                circlePaint.alpha = (Color.alpha(glass.press) * pc).roundToInt()
+                c.drawCircle(btnClose.centerX(), btnClose.centerY(), cr * (1f - 0.1f * pc), circlePaint)
+            }
+            c.save()
+            c.scale(1f - 0.12f * pc, 1f - 0.12f * pc, btnClose.centerX(), btnClose.centerY())
+            iconClose.setTint(glass.ink)
+            drawIcon(c, iconClose, btnClose, 255)
+            c.restore()
+            // Pin: filled with the phone's accent colour, the main action.
+            val pp = if (pressed == 2) pressT else 0f
+            c.save()
+            c.scale(1f - 0.1f * pp, 1f - 0.1f * pp, btnPin.centerX(), btnPin.centerY())
+            circlePaint.color = glass.accent
+            c.drawCircle(btnPin.centerX(), btnPin.centerY(), cr, circlePaint)
+            if (pp > 0f) {
+                circlePaint.color = Color.BLACK
+                circlePaint.alpha = (40 * pp).roundToInt()
+                c.drawCircle(btnPin.centerX(), btnPin.centerY(), cr, circlePaint)
+            }
+            iconPin.setTint(Color.WHITE)
+            drawIcon(c, iconPin, btnPin, 255)
+            c.restore()
+            c.restoreToCount(layer)
         }
 
         private fun drawIcon(c: Canvas, d: Drawable, r: RectF, a: Int) {
@@ -316,8 +419,8 @@ class CropOverlay(
                 setBar(false)
                 return
             }
-            val bw = svc.dp(120f)
-            val bh = svc.dp(52f)
+            val bw = svc.dp(116f)
+            val bh = svc.dp(56f)
             val m = svc.dp(14f)
             val edge = svc.dp(56f)
             var by = s.bottom + m
@@ -326,8 +429,9 @@ class CropOverlay(
             by = by.coerceIn(0f, max(0f, height - bh))
             val bx = (s.centerX() - bw / 2).coerceIn(m, max(m, width - m - bw))
             bar.set(bx, by, bx + bw, by + bh)
-            btnClose.set(bx, by, bx + bw / 2, by + bh)
-            btnPin.set(bx + bw / 2, by, bx + bw, by + bh)
+            val inset = svc.dp(6f)
+            btnClose.set(bx + inset, by, bx + bw / 2, by + bh)
+            btnPin.set(bx + bw / 2, by, bx + bw - inset, by + bh)
             setBar(true)
         }
 
@@ -411,6 +515,7 @@ class CropOverlay(
                     val s = sel
                     if (s != null && barVisible && bar.contains(x, y)) {
                         pressed = if (btnPin.contains(x, y)) 2 else 1
+                        animatePress(true)
                         return true
                     }
                     // Holding still dismisses Keeper.
@@ -473,10 +578,11 @@ class CropOverlay(
                     removeCallbacks(longPress)
                     if (pressed != 0) {
                         val p = pressed
-                        pressed = 0
+                        animatePress(false)
                         val s = sel
                         if (p == 2 && btnPin.contains(x, y) && s != null) commit(RectF(s))
                         else if (p == 1 && btnClose.contains(x, y)) cancel()
+                        postDelayed({ if (pressT == 0f) pressed = 0 }, 320)
                         return true
                     }
                     if (!dragged) {
@@ -491,6 +597,7 @@ class CropOverlay(
 
                 MotionEvent.ACTION_CANCEL -> {
                     removeCallbacks(longPress)
+                    if (pressed != 0) animatePress(false)
                     pressed = 0
                     layoutBar()
                     invalidate()

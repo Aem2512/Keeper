@@ -28,6 +28,17 @@ object Prefs {
     const val EDGE_Y = "edgeY"
     const val LAST_AREA = "lastArea"
 
+    /** Long-press menu buttons, in menu order. */
+    const val BTN_QR = "btnQr"
+    const val BTN_COPY = "btnCopy"
+    const val BTN_SAVE = "btnSave"
+    const val BTN_SHARE = "btnShare"
+    const val BTN_FIT = "btnFit"
+    const val BTN_OPACITY = "btnOpacity"
+    const val BTN_LOCK = "btnLock"
+    const val BTN_CLOSE = "btnClose"
+    val BUTTONS = listOf(BTN_QR, BTN_COPY, BTN_SAVE, BTN_SHARE, BTN_FIT, BTN_OPACITY, BTN_LOCK, BTN_CLOSE)
+
     /** Selection styles: a thin white border, or the border with corner handles. */
     const val STYLE_THIN = 1
     const val STYLE_HANDLES = 2
@@ -49,6 +60,14 @@ object Prefs {
         QR_OPEN to false,
         QR_REMOVE to false,
         EDGE to false,
+        BTN_QR to true,
+        BTN_COPY to true,
+        BTN_SAVE to true,
+        BTN_SHARE to true,
+        BTN_FIT to true,
+        BTN_OPACITY to true,
+        BTN_LOCK to true,
+        BTN_CLOSE to true,
     )
 
     @JvmStatic

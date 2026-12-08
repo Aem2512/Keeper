@@ -157,17 +157,7 @@ class KeeperService : AccessibilityService() {
             mainExecutor,
             object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
-                    val buffer = result.hardwareBuffer
-                    val shot: Bitmap? = try {
-                        val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
-                        val copy = hw?.copy(Bitmap.Config.ARGB_8888, false)
-                        hw?.recycle()
-                        copy
-                    } catch (_: Throwable) {
-                        null
-                    } finally {
-                        buffer.close()
-                    }
+                    val shot = toBitmap(result)
                     capturing = false
                     if (instance !== this@KeeperService || shot == null) {
                         showOverlays()
@@ -192,6 +182,43 @@ class KeeperService : AccessibilityService() {
                 }
             }
         )
+    }
+
+    private fun toBitmap(result: AccessibilityService.ScreenshotResult): Bitmap? {
+        val buffer = result.hardwareBuffer
+        return try {
+            val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+            val copy = hw?.copy(Bitmap.Config.ARGB_8888, false)
+            hw?.recycle()
+            copy
+        } catch (_: Throwable) {
+            null
+        } finally {
+            buffer.close()
+        }
+    }
+
+    /**
+     * A quick screenshot of what is on screen now, for blurring behind a snip's menu. Gives null
+     * when Android refuses (for example right after another screenshot).
+     */
+    fun snapshot(done: (Bitmap?) -> Unit) {
+        if (instance !== this || capturing || crop != null) {
+            done(null)
+            return
+        }
+        try {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                mainExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(result: AccessibilityService.ScreenshotResult) = done(toBitmap(result))
+                    override fun onFailure(errorCode: Int) = done(null)
+                }
+            )
+        } catch (_: Exception) {
+            done(null)
+        }
     }
 
     private fun showOverlays() {

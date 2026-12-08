@@ -113,6 +113,11 @@ import io.github.suqi8.coui.kmp.icon.extended.Theme
 import io.github.suqi8.coui.kmp.icon.extended.Timer
 import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.icon.extended.Lock
+import io.github.suqi8.coui.kmp.icon.extended.Show
+import io.github.suqi8.coui.kmp.icon.extended.Reset
+import io.github.suqi8.coui.kmp.icon.extended.Share
+import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.preference.ArrowPreference as CouiArrowPreference
 import io.github.suqi8.coui.kmp.preference.RadioButtonPreference
 import io.github.suqi8.coui.kmp.preference.SliderPreference
@@ -153,7 +158,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Main, Shortcut, Delay, Style, History, Updates }
+private enum class Screen { Main, Shortcut, Delay, Style, Buttons, History, Updates }
 
 @Composable
 private fun SettingsApp(tick: Int, start: String?) {
@@ -190,6 +195,7 @@ private fun SettingsApp(tick: Int, start: String?) {
                         Screen.Shortcut -> ShortcutPage(back)
                         Screen.Delay -> DelayPage(back)
                         Screen.Style -> StylePage(back)
+                        Screen.Buttons -> ButtonsPage(back)
                         Screen.History -> HistoryPage(back)
                         Screen.Updates -> UpdatesPage(back, tick)
                     }
@@ -502,11 +508,20 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
             item { SectionHeader("Snips") }
             item {
                 GroupCard {
-                    val n = 3
-                    PrefSwitch("Rounded Snip Corners", Prefs.ROUND, cardListPositionOf(0, n), icon = tile(COUIIcons.Favorites, 0xFFFF6B3D))
-                    PrefSwitch("Shadow", Prefs.SHADOW, cardListPositionOf(1, n),
+                    val n = 4
+                    val shown = remember(tick) { Prefs.BUTTONS.count { Prefs.on(ctx, it) } }
+                    ArrowPreference(
+                        title = "Menu Buttons",
+                        summary = "Choose what the long-press menu shows",
+                        startAction = tile(COUIIcons.More, 0xFF0A84FF),
+                        statusText = "$shown of ${Prefs.BUTTONS.size}",
+                        cardListPosition = cardListPositionOf(0, n),
+                        onClick = { go(Screen.Buttons) },
+                    )
+                    PrefSwitch("Rounded Snip Corners", Prefs.ROUND, cardListPositionOf(1, n), icon = tile(COUIIcons.Favorites, 0xFFFF6B3D))
+                    PrefSwitch("Shadow", Prefs.SHADOW, cardListPositionOf(2, n),
                         summary = "A soft shadow so snips stand out from the real screen.", icon = tile(COUIIcons.Background, 0xFF8E5CF7))
-                    PrefSwitch("Enable Animations", Prefs.ANIM, cardListPositionOf(2, n), icon = tile(COUIIcons.Play, 0xFF34C759))
+                    PrefSwitch("Enable Animations", Prefs.ANIM, cardListPositionOf(3, n), icon = tile(COUIIcons.Play, 0xFF34C759))
                 }
             }
 
@@ -833,6 +848,44 @@ private fun StyleGlyph(style: Int) {
             val r = 2.6.dp.toPx()
             listOf(tl, Offset(m + sz.width, m), Offset(m, m + sz.height), Offset(m + sz.width, m + sz.height))
                 .forEach { drawCircle(ink, r, it) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- menu buttons
+
+@Composable
+private fun ButtonsPage(back: () -> Unit) {
+    val rows = listOf(
+        Triple(Prefs.BTN_QR, "Open QR Code", tile(COUIIcons.Link, 0xFF30D158)),
+        Triple(Prefs.BTN_COPY, "Copy", tile(COUIIcons.Copy, 0xFF30B0C7)),
+        Triple(Prefs.BTN_SAVE, "Save to Gallery", tile(COUIIcons.Download, 0xFF34C759)),
+        Triple(Prefs.BTN_SHARE, "Share", tile(COUIIcons.Share, 0xFF0A84FF)),
+        Triple(Prefs.BTN_FIT, "Original Size", tile(COUIIcons.Reset, 0xFF5856D6)),
+        Triple(Prefs.BTN_OPACITY, "Opacity", tile(COUIIcons.Show, 0xFF8E8E93)),
+        Triple(Prefs.BTN_LOCK, "Click-Through", tile(COUIIcons.Lock, 0xFFFF9500)),
+        Triple(Prefs.BTN_CLOSE, "Close", tile(COUIIcons.Close, 0xFFFF3B30)),
+    )
+    Page(title = "Menu Buttons", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    rows.forEachIndexed { i, (key, title, icon) ->
+                        PrefSwitch(
+                            title, key, cardListPositionOf(i, rows.size), icon = icon,
+                            summary = when (key) {
+                                Prefs.BTN_QR -> "Only shows when the snip has a QR code"
+                                Prefs.BTN_FIT -> "Back to the size it was snipped at"
+                                Prefs.BTN_LOCK -> "Touches pass through the snip; tap its lock to undo"
+                                else -> null
+                            },
+                        )
+                    }
+                }
+            }
+            item {
+                Note("Long-press a snip to open its menu. Double-tap a snip still resets its size, and with every button off a long-press just buzzes.")
+            }
         }
     }
 }

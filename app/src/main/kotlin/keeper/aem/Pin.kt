@@ -14,15 +14,14 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
-import android.graphics.drawable.ShapeDrawable
-import android.graphics.drawable.shapes.OvalShape
+import android.graphics.drawable.StateListDrawable
 import android.net.Uri
 import android.os.Environment
 import android.os.SystemClock
@@ -33,6 +32,7 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -420,9 +420,16 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
 
     // ---- menu actions ----
 
+    /** Takes a snapshot for the blur first, then shows the menu (no buttons on: just a buzz). */
     private fun openMenu() {
         if (menu != null || closing) return
-        menu = PinMenu().also { it.show() }
+        val m = PinMenu()
+        if (m.count == 0) {
+            view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            return
+        }
+        menu = m
+        svc.snapshot { shot -> m.show(shot) }
     }
 
     fun closeMenu() {
@@ -807,15 +814,22 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         }
     }
 
+    /**
+     * The long-press menu in ColorOS style: a rounded glass panel over a real blur of what is
+     * behind it (a snapshot taken just before it opens), with round icon buttons that shrink
+     * under the finger. Which buttons show is set in Settings › Menu Buttons.
+     */
     private inner class PinMenu {
         private var gone = false
         private var below = true
+        private val g = Glass(svc)
+        private val corner = svc.dp(26f)
         private val mlp = overlayParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT
         ).apply { flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH }
 
-        private val root = object : LinearLayout(svc) {
+        private val root = object : FrameLayout(svc) {
             override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
                 if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE) {
                     closeMenu()
@@ -824,54 +838,90 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                 return super.dispatchTouchEvent(ev)
             }
         }.apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply {
-                setColor(0xF0202124.toInt())
-                cornerRadius = svc.dp(25f)
-                setStroke(svc.dp(1f).roundToInt(), 0x26FFFFFF)
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, corner)
+                }
             }
-            val p = svc.dp(4f).roundToInt()
+            clipToOutline = true
+            foreground = GradientDrawable().apply {
+                cornerRadius = corner
+                setStroke(svc.dp(1f).roundToInt().coerceAtLeast(1), g.edge)
+            }
+        }
+        private val blur = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_XY }
+        private val tint = View(svc)
+        private val row = LinearLayout(svc).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val p = svc.dp(6f).roundToInt()
             setPadding(p, p, p, p)
         }
 
+        /** How many buttons are on. */
+        val count get() = row.childCount
+
         init {
-            if (qr != null) add(R.drawable.ic_link) {
+            val m = FrameLayout.LayoutParams.MATCH_PARENT
+            root.addView(blur, FrameLayout.LayoutParams(m, m))
+            root.addView(tint, FrameLayout.LayoutParams(m, m))
+            root.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            fun on(key: String) = Prefs.on(svc, key)
+            if (qr != null && on(Prefs.BTN_QR)) add(R.drawable.ic_link, g.accent) {
                 closeMenu()
                 useQr()
             }
-            add(R.drawable.ic_copy) {
+            if (on(Prefs.BTN_COPY)) add(R.drawable.ic_copy) {
                 closeMenu()
                 copyImage()
             }
-            add(R.drawable.ic_save) {
+            if (on(Prefs.BTN_SAVE)) add(R.drawable.ic_save) {
                 closeMenu()
                 save()
             }
-            add(R.drawable.ic_share) {
+            if (on(Prefs.BTN_SHARE)) add(R.drawable.ic_share) {
                 closeMenu()
                 share()
             }
-            add(R.drawable.ic_fit) {
+            if (on(Prefs.BTN_FIT)) add(R.drawable.ic_fit) {
                 closeMenu()
                 resetScale()
             }
-            add(R.drawable.ic_opacity) { cycleOpacity() }
-            add(R.drawable.ic_lock) {
+            if (on(Prefs.BTN_OPACITY)) add(R.drawable.ic_opacity) { cycleOpacity() }
+            if (on(Prefs.BTN_LOCK)) add(R.drawable.ic_lock) {
                 closeMenu()
                 lock()
             }
-            add(R.drawable.ic_close) { close() }
+            if (on(Prefs.BTN_CLOSE)) add(R.drawable.ic_close, g.red) { close() }
         }
 
-        private fun add(icon: Int, action: () -> Unit) {
-            val size = svc.dp(42f).roundToInt()
-            val p = svc.dp(10.5f).roundToInt()
-            root.addView(ImageView(svc).apply {
+        private fun add(icon: Int, color: Int = g.ink, action: () -> Unit) {
+            val size = svc.dp(44f).roundToInt()
+            val p = svc.dp(11f).roundToInt()
+            fun circle(c: Int) = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(c)
+            }
+            row.addView(ImageView(svc).apply {
                 setImageResource(icon)
-                imageTintList = ColorStateList.valueOf(Color.WHITE)
+                imageTintList = ColorStateList.valueOf(color)
                 setPadding(p, p, p, p)
-                background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, ShapeDrawable(OvalShape()))
+                background = StateListDrawable().apply {
+                    setEnterFadeDuration(90)
+                    setExitFadeDuration(240)
+                    addState(intArrayOf(android.R.attr.state_pressed), circle(g.press))
+                    addState(intArrayOf(), circle(Color.TRANSPARENT))
+                }
                 isClickable = true
+                // ColorOS press feedback: the button sinks a little and springs back.
+                setOnTouchListener { v, ev ->
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN ->
+                            v.animate().scaleX(0.86f).scaleY(0.86f).setDuration(120).setInterpolator(EASE).start()
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                            v.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(EASE).start()
+                    }
+                    false
+                }
                 setOnClickListener {
                     if (!gone) {
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -881,7 +931,12 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             }, LinearLayout.LayoutParams(size, size))
         }
 
-        fun show() {
+        /** Places the panel next to the snip; [shot] is the screen right before (null: no blur). */
+        fun show(shot: Bitmap?) {
+            if (gone) {
+                shot?.recycle()
+                return
+            }
             root.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
             val mw = root.measuredWidth
             val mh = root.measuredHeight
@@ -899,6 +954,10 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             }
             if (my < edge) my = (py + ih / 2 - mh / 2).coerceIn(edge, max(edge, s.y - edge - mh))
             mlp.y = my
+
+            val blurred = shot != null && setBlur(shot, s.x, s.y, mw, mh)
+            tint.setBackgroundColor(if (blurred) g.tint else g.tintNoBlur)
+
             root.pivotX = mw / 2f
             root.pivotY = if (below) 0f else mh.toFloat()
             val fade = svc.animOn()
@@ -911,12 +970,36 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                 gone = true
                 return
             }
-            if (fade) root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(340).setInterpolator(EASE).start()
+            if (fade) root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(360).setInterpolator(EASE).start()
+        }
+
+        /** Cuts the part of [shot] behind the panel, shrinks it and blurs it. */
+        private fun setBlur(shot: Bitmap, sw: Int, sh: Int, mw: Int, mh: Int): Boolean = try {
+            val kx = shot.width / sw.toFloat()
+            val ky = shot.height / sh.toFloat()
+            val l = (mlp.x * kx).roundToInt().coerceIn(0, shot.width - 1)
+            val t = (mlp.y * ky).roundToInt().coerceIn(0, shot.height - 1)
+            val w = (mw * kx).roundToInt().coerceIn(1, shot.width - l)
+            val h = (mh * ky).roundToInt().coerceIn(1, shot.height - t)
+            val small = Bitmap.createBitmap(max(1, w / 3), max(1, h / 3), Bitmap.Config.ARGB_8888)
+            Canvas(small).drawBitmap(
+                shot, android.graphics.Rect(l, t, l + w, t + h),
+                android.graphics.Rect(0, 0, small.width, small.height), Paint(Paint.FILTER_BITMAP_FLAG)
+            )
+            blur.setImageBitmap(small)
+            val r = svc.dp(22f)
+            blur.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
+            true
+        } catch (_: Throwable) {
+            false
+        } finally {
+            shot.recycle()
         }
 
         fun dismiss() {
             if (gone) return
             gone = true
+            if (!root.isAttachedToWindow) return
             root.animate().cancel()
             root.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(svc.dur(160)).setInterpolator(STANDARD)
                 .withEndAction { svc.wm.removeQuietly(root) }.start()

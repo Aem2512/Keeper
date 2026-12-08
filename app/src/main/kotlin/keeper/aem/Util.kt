@@ -60,3 +60,32 @@ internal val STANDARD = PathInterpolator(0.4f, 0f, 0.2f, 1f)
 internal fun Context.dur(ms: Long): Long = if (Prefs.on(this, Prefs.ANIM)) ms else 0L
 
 internal fun Context.animOn(): Boolean = Prefs.on(this, Prefs.ANIM)
+
+/** ColorOS glass colours for Keeper's floating buttons, following the phone's light or dark mode. */
+internal class Glass(c: Context) {
+    val night = (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    /** Icon colour. */
+    val ink: Int = if (night) 0xFFFFFFFF.toInt() else 0xFF1F1F1F.toInt()
+
+    /** Tint laid over the blur, and the stronger one used when there is no blur. */
+    val tint: Int = if (night) 0x8C1E1E20.toInt() else 0xB3F5F5F7.toInt()
+    val tintNoBlur: Int = if (night) 0xEB1E1E20.toInt() else 0xF2F5F5F7.toInt()
+
+    /** Hairline edge. */
+    val edge: Int = if (night) 0x26FFFFFF else 0x1F000000
+
+    /** Pressed-button circle. */
+    val press: Int = if (night) 0x29FFFFFF else 0x1A000000
+
+    /** ColorOS red for Close. */
+    val red: Int = 0xFFFF453A.toInt()
+
+    /** The phone's accent colour (ColorOS theme colour). */
+    val accent: Int = try {
+        c.getColor(android.R.color.system_accent1_500)
+    } catch (_: Throwable) {
+        0xFF0A84FF.toInt()
+    }
+}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- The long-press menu and the crop screen's buttons are now ColorOS glass: a real blur of what is behind them, a light or dark tint that follows your phone, and round buttons that sink under your finger.
+- The crop screen's pin button uses your phone's accent colour; Close in the menu is red.
+- New: Settings › Menu Buttons, to choose which buttons the long-press menu shows.
+
 ## 0.2.3
 - The snip entrance starts smaller (60%), so it grows more before its small bounce.
 
