@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Snip</string>
+    <string name="accessibility_description">Lets Snip capture the screen when you trigger a snip. It does not read your screen content or store anything.</string>
+</resources>
