@@ -17,6 +17,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -37,6 +38,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.content.FileProvider
+import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.FlingAnimation
 import androidx.dynamicanimation.animation.FloatValueHolder
 import androidx.dynamicanimation.animation.SpringAnimation
@@ -92,7 +94,11 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     // ---- window ----
 
     private fun readStyle() {
-        pad = if (Prefs.on(svc, Prefs.SHADOW)) svc.dp(16f).roundToInt() else 0
+        pad = when {
+            Prefs.on(svc, Prefs.SHADOW) -> svc.dp(16f).roundToInt()
+            svc.animOn() -> svc.dp(6f).roundToInt()   // room for the reveal's small overshoot
+            else -> 0
+        }
         radius = if (Prefs.on(svc, Prefs.ROUND)) svc.dp(10f) else 0f
     }
 
@@ -130,18 +136,56 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         }
         attached = true
         updateFractions()
-        if (fade) {
-            view.scaleX = 0.9f
-            view.scaleY = 0.9f
-            view.animate().alpha(state.alpha).scaleX(1f).scaleY(1f)
-                .setDuration(420).setInterpolator(EASE).start()
-        }
+        if (fade) reveal()
         if (state.locked) showKnob()
     }
 
     fun attachFromState() {
         val s = svc.screenSize()
         attachAt(state.cx * s.x - iw / 2f, state.cy * s.y - ih / 2f, animate = true)
+    }
+
+    private var revealX: SpringAnimation? = null
+    private var revealY: SpringAnimation? = null
+    private var revealBlur: ValueAnimator? = null
+
+    /**
+     * The entrance, after the original 3D Touch peek: the snip comes into focus out of a blur while
+     * it grows on an underdamped spring, so it overshoots a touch past full size and settles.
+     */
+    private fun reveal() {
+        val from = 0.85f
+        view.scaleX = from
+        view.scaleY = from
+        view.animate().alpha(state.alpha).setDuration(240).setInterpolator(EASE).start()
+        fun grow(prop: DynamicAnimation.ViewProperty) = SpringAnimation(view, prop).apply {
+            spring = SpringForce(1f).setStiffness(340f).setDampingRatio(0.55f)
+            setStartValue(from)
+            start()
+        }
+        revealX = grow(DynamicAnimation.SCALE_X)
+        revealY = grow(DynamicAnimation.SCALE_Y)
+        val maxBlur = svc.dp(14f)
+        revealBlur = ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 460
+            interpolator = EASE
+            addUpdateListener {
+                val r = maxBlur * (it.animatedValue as Float)
+                view.setRenderEffect(if (r < 0.5f) null else RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL))
+            }
+            start()
+        }
+    }
+
+    /** Stops the entrance where it is and makes the snip sharp. */
+    private fun endReveal() {
+        revealX?.cancel()
+        revealY?.cancel()
+        revealBlur?.cancel()
+        revealX = null
+        revealY = null
+        revealBlur = null
+        view.setRenderEffect(null)
     }
 
     /** Rounded corners or shadow changed in Settings. */
@@ -200,6 +244,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         hidden = hide
         view.animate().cancel()
         knob?.animate()?.cancel()
+        endReveal()
         if (hide) {
             view.visibility = View.INVISIBLE
             knob?.visibility = View.INVISIBLE
@@ -226,6 +271,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         hideKnob()
         svc.removePin(this)
         if (!attached) return
+        endReveal()
         view.animate().cancel()
         view.animate().alpha(0f).scaleX(0.88f).scaleY(0.88f).setDuration(svc.dur(220))
             .setInterpolator(STANDARD).withEndAction { detach() }.start()
@@ -234,6 +280,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     /** Removes the windows at once and keeps the saved pin (service stopping). */
     fun detach() {
         stopMotion()
+        endReveal()
         menu?.removeNow()
         menu = null
         knob?.let { svc.wm.removeQuietly(it) }

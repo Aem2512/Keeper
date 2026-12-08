@@ -50,7 +50,7 @@ class KeeperService : AccessibilityService() {
     // Kept in a field: SharedPreferences only holds listeners weakly.
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            Prefs.ROUND, Prefs.SHADOW -> pins.forEach { it.restyle() }
+            Prefs.ROUND, Prefs.SHADOW, Prefs.ANIM -> pins.forEach { it.restyle() }
             Prefs.EDGE -> updateEdge()
             Prefs.HISTORY_LIMIT -> io.execute { History.trim(this) }
         }

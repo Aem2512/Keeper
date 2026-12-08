@@ -28,8 +28,8 @@ import kotlin.math.roundToInt
 /**
  * Full-screen frozen screenshot. Drag to select. With a selection: drag its edges or corners to
  * resize, drag anywhere else (inside or outside) to move it. Pin with the check button or a
- * double-tap inside the selection. Cancel with the X button, Back, or a tap when nothing is
- * selected.
+ * double-tap anywhere (inside the area or on the dark part). Cancel with the X button, Back, a
+ * long-press, or a tap when nothing is selected.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class CropOverlay(
@@ -144,6 +144,13 @@ class CropOverlay(
         private val minSide = svc.dp(24f)
         private val slop = ViewConfiguration.get(svc).scaledTouchSlop.toFloat()
         private val doubleTap = ViewConfiguration.getDoubleTapTimeout().toLong()
+        private val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
+        private val longPress = Runnable {
+            if (!dragged && pressed == 0 && !closing) {
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                cancel()
+            }
+        }
         private val snapPx = svc.dp(Prefs.snap(svc).toFloat())
         private val selStyle = Prefs.style(svc)
         private val grid = Prefs.on(svc, Prefs.GRID)
@@ -406,6 +413,8 @@ class CropOverlay(
                         pressed = if (btnPin.contains(x, y)) 2 else 1
                         return true
                     }
+                    // Holding still dismisses Keeper.
+                    postDelayed(longPress, longPressMs)
                     if (s == null) {
                         mode = CREATE
                         snapped = 0
@@ -422,6 +431,7 @@ class CropOverlay(
                     if (pressed != 0) return true
                     if (!dragged && hypot(x - downX, y - downY) > slop) {
                         dragged = true
+                        removeCallbacks(longPress)
                         setBar(false)
                     }
                     if (!dragged) return true
@@ -460,6 +470,7 @@ class CropOverlay(
                 }
 
                 MotionEvent.ACTION_UP -> {
+                    removeCallbacks(longPress)
                     if (pressed != 0) {
                         val p = pressed
                         pressed = 0
@@ -479,6 +490,7 @@ class CropOverlay(
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(longPress)
                     pressed = 0
                     layoutBar()
                     invalidate()
@@ -487,21 +499,20 @@ class CropOverlay(
             return true
         }
 
+        @Suppress("UNUSED_PARAMETER")
         private fun tap(x: Float, y: Float) {
             val s = sel
             val now = SystemClock.uptimeMillis()
-            when {
-                s != null && s.contains(x, y) -> {
-                    if (now - lastTap < doubleTap) {
-                        lastTap = 0
-                        commit(RectF(s))
-                    } else {
-                        lastTap = now
-                    }
-                }
-                // A tap outside keeps the area; only a drag moves it.
-                s != null -> Unit
-                else -> cancel()
+            if (s == null) {
+                cancel()
+                return
+            }
+            // A double-tap inside the area or on the dark part pins it; a single tap does nothing.
+            if (now - lastTap < doubleTap) {
+                lastTap = 0
+                commit(RectF(s))
+            } else {
+                lastTap = now
             }
         }
     }

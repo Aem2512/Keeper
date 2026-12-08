@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+- New snip entrance, inspired by the original 3D Touch peek: the snip comes into focus out of a blur and grows with a small springy bounce.
+- Crop screen: a double-tap on the dark part now pins the area too (as well as inside it).
+- Crop screen: a long-press dismisses Keeper.
+
 ## 0.2.1
 - Fixed: a snip you moved was cut off and only showed over the spot it was taken from.
 
