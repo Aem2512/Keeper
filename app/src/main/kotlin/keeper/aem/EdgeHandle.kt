@@ -12,8 +12,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Optional thin tab on the right screen edge (Settings > Edge Handle). Tap it to snip; drag it up
- * or down to move it.
+ * Optional thin tab on the left or right screen edge (Settings > Edge Handle). Tap it to snip;
+ * drag it up or down to move it.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class EdgeHandle(private val svc: KeeperService) {
@@ -22,11 +22,15 @@ class EdgeHandle(private val svc: KeeperService) {
     private val h = svc.dp(96f).roundToInt()
     private val lp = overlayParams(w, h)
     private var hidden = false
+    private val leftSide = Prefs.on(svc, Prefs.EDGE_LEFT)
+
+    /** The way it slides in from the edge. */
+    private val slide get() = if (leftSide) -svc.dp(12f) else svc.dp(12f)
 
     fun show() {
         place()
         view.alpha = 0f
-        view.translationX = svc.dp(12f)
+        view.translationX = slide
         try {
             svc.wm.addView(view, lp)
         } catch (_: Exception) {
@@ -35,10 +39,10 @@ class EdgeHandle(private val svc: KeeperService) {
         view.animate().alpha(1f).translationX(0f).setDuration(svc.dur(380)).setInterpolator(EASE).start()
     }
 
-    /** Right edge, at the saved height. */
+    /** Its edge, at the saved height. */
     fun place() {
         val s = svc.screenSize()
-        lp.x = s.x - w
+        lp.x = if (leftSide) 0 else s.x - w
         lp.y = (Prefs.edgeY(svc) * s.y - h / 2f).roundToInt().coerceIn(0, maxOf(0, s.y - h))
         if (view.isAttachedToWindow) {
             try {
@@ -67,7 +71,7 @@ class EdgeHandle(private val svc: KeeperService) {
             svc.wm.removeQuietly(view)
             return
         }
-        view.animate().alpha(0f).translationX(svc.dp(12f)).setDuration(svc.dur(220)).setInterpolator(STANDARD)
+        view.animate().alpha(0f).translationX(slide).setDuration(svc.dur(220)).setInterpolator(STANDARD)
             .withEndAction { svc.wm.removeQuietly(view) }.start()
     }
 
@@ -87,8 +91,8 @@ class EdgeHandle(private val svc: KeeperService) {
         override fun onDraw(c: Canvas) {
             val pw = svc.dp(4.5f)
             val ph = svc.dp(56f)
-            val right = width - svc.dp(5f)
-            pill.set(right - pw, (height - ph) / 2f, right, (height + ph) / 2f)
+            val l = if (leftSide) svc.dp(5f) else width - svc.dp(5f) - pw
+            pill.set(l, (height - ph) / 2f, l + pw, (height + ph) / 2f)
             c.drawRoundRect(pill, pw / 2, pw / 2, fill)
             c.drawRoundRect(pill, pw / 2, pw / 2, stroke)
         }

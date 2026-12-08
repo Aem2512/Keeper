@@ -52,6 +52,12 @@ class KeeperService : AccessibilityService() {
         when (key) {
             Prefs.ROUND, Prefs.SHADOW, Prefs.ANIM -> pins.forEach { it.restyle() }
             Prefs.EDGE -> updateEdge()
+            Prefs.EDGE_LEFT -> {
+                // Move it to the other side: out on the old edge, in on the new one.
+                edge?.remove(animate = true)
+                edge = null
+                updateEdge()
+            }
             Prefs.HISTORY_LIMIT -> io.execute { History.trim(this) }
         }
     }

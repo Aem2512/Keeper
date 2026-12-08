@@ -26,6 +26,7 @@ object Prefs {
     const val QR_REMOVE = "qrRemove"
     const val EDGE = "edge"
     const val EDGE_Y = "edgeY"
+    const val EDGE_LEFT = "edgeLeft"
     const val LAST_AREA = "lastArea"
 
     /** Long-press menu buttons, in menu order. */
@@ -60,6 +61,7 @@ object Prefs {
         QR_OPEN to false,
         QR_REMOVE to false,
         EDGE to false,
+        EDGE_LEFT to false,
         BTN_QR to true,
         BTN_COPY to true,
         BTN_SAVE to true,
@@ -73,14 +75,24 @@ object Prefs {
     @JvmStatic
     fun sp(c: Context): SharedPreferences = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    /** Keys that are not settings: never backed up, imported or reset. */
+    val NOT_SETTINGS = setOf("updLatest", "updNotes", "updUrl", "updChecked", "updNotified", "updAuto", LAST_AREA)
+
+    /** Every setting back to its default (update info and the last crop area stay). */
+    fun resetAll(c: Context) {
+        val e = sp(c).edit()
+        for (k in sp(c).all.keys) if (k !in NOT_SETTINGS) e.remove(k)
+        e.apply()
+    }
+
     fun on(c: Context, key: String) = sp(c).getBoolean(key, DEFAULTS[key] ?: false)
     fun set(c: Context, key: String, v: Boolean) = sp(c).edit().putBoolean(key, v).apply()
 
-    fun style(c: Context) = sp(c).getInt(STYLE, STYLE_HANDLES)
+    fun style(c: Context) = sp(c).getInt(STYLE, STYLE_THIN)
     fun style(c: Context, v: Int) = sp(c).edit().putInt(STYLE, v).apply()
 
     /** Snap distance in dp; 0 is off. */
-    fun snap(c: Context) = sp(c).getInt(SNAP, 16)
+    fun snap(c: Context) = sp(c).getInt(SNAP, 12)
     fun snap(c: Context, v: Int) = sp(c).edit().putInt(SNAP, v).apply()
 
     /** Extra wait before the screenshot, in ms. */

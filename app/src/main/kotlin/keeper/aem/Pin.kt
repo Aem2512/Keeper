@@ -954,6 +954,9 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             }
             if (my < edge) my = (py + ih / 2 - mh / 2).coerceIn(edge, max(edge, s.y - edge - mh))
             mlp.y = my
+            // Exact size: with WRAP_CONTENT the blur and tint layers would stretch to the screen.
+            mlp.width = mw
+            mlp.height = mh
 
             val blurred = shot != null && setBlur(shot, s.x, s.y, mw, mh)
             tint.setBackgroundColor(if (blurred) g.tint else g.tintNoBlur)

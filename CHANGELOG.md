@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+- Fixed: the long-press menu's glass panel stretched down the whole screen.
+- New Advanced page: Back Up Settings, Import Backup, and Reset App Settings (asks first).
+- The edge handle can sit on the left or right edge (Settings › Edge Handle).
+- New defaults: Snip in App List on, Snap to Edges 12 dp, thin white border selection.
+
 ## 0.3.0
 - The long-press menu and the crop screen's buttons are now ColorOS glass: a real blur of what is behind them, a light or dark tint that follows your phone, and round buttons that sink under your finger.
 - The crop screen's pin button uses your phone's accent colour; Close in the menu is red.

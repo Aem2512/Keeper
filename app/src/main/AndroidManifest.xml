@@ -39,10 +39,10 @@
             android:taskAffinity="keeper.aem.snip"
             android:theme="@style/Snip" />
 
-        <!-- "Keeper Snip" in the app list, off until Settings turns it on. -->
+        <!-- "Keeper Snip" in the app list (Settings > Snip in App List turns it off). -->
         <activity-alias
             android:name=".SnipLauncher"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_snip"
             android:label="@string/snip_app"

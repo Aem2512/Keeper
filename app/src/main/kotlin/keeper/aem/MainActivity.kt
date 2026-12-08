@@ -113,6 +113,8 @@ import io.github.suqi8.coui.kmp.icon.extended.Theme
 import io.github.suqi8.coui.kmp.icon.extended.Timer
 import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.icon.extended.Import
+import io.github.suqi8.coui.kmp.icon.extended.UploadCloud
 import io.github.suqi8.coui.kmp.icon.extended.Lock
 import io.github.suqi8.coui.kmp.icon.extended.Show
 import io.github.suqi8.coui.kmp.icon.extended.Reset
@@ -158,7 +160,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Main, Shortcut, Delay, Style, Buttons, History, Updates }
+private enum class Screen { Main, Shortcut, Edge, Delay, Style, Buttons, History, Updates, Advanced }
 
 @Composable
 private fun SettingsApp(tick: Int, start: String?) {
@@ -193,6 +195,8 @@ private fun SettingsApp(tick: Int, start: String?) {
                     when (s) {
                         Screen.Main -> MainPage(tick) { screen = it }
                         Screen.Shortcut -> ShortcutPage(back)
+                        Screen.Edge -> EdgePage(back)
+                        Screen.Advanced -> AdvancedPage(back) { screen = Screen.Main }
                         Screen.Delay -> DelayPage(back)
                         Screen.Style -> StylePage(back)
                         Screen.Buttons -> ButtonsPage(back)
@@ -446,10 +450,20 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         startAction = tile(COUIIcons.Home, 0xFF5856D6),
                         cardListPosition = cardListPositionOf(i++, n),
                     )
-                    PrefSwitch(
-                        "Edge Handle", Prefs.EDGE, cardListPositionOf(i, n),
-                        summary = "A thin tab on the right edge. Tap to snip, drag to move it.",
-                        icon = tile(COUIIcons.Sidebar, 0xFFFF9500),
+                    val edgeState = remember(tick) {
+                        when {
+                            !Prefs.on(ctx, Prefs.EDGE) -> "Off"
+                            Prefs.on(ctx, Prefs.EDGE_LEFT) -> "Left"
+                            else -> "Right"
+                        }
+                    }
+                    ArrowPreference(
+                        title = "Edge Handle",
+                        summary = "A thin tab on the screen edge. Tap to snip, drag to move it.",
+                        startAction = tile(COUIIcons.Sidebar, 0xFFFF9500),
+                        statusText = edgeState,
+                        cardListPosition = cardListPositionOf(i, n),
+                        onClick = { go(Screen.Edge) },
                     )
                 }
             }
@@ -571,8 +585,15 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         title = "Updates",
                         startAction = tile(COUIIcons.Update, 0xFF34C759),
                         statusText = if (updateReady) "Update available" else null,
-                        cardListPosition = cardListPositionOf(0, 1),
+                        cardListPosition = cardListPositionOf(0, 2),
                         onClick = { go(Screen.Updates) },
+                    )
+                    ArrowPreference(
+                        title = "Advanced",
+                        startAction = tile(COUIIcons.SettingsIcon, 0xFF8E8E93),
+                        summary = "Back up, import and reset settings",
+                        cardListPosition = cardListPositionOf(1, 2),
+                        onClick = { go(Screen.Advanced) },
                     )
                 }
             }
@@ -755,14 +776,14 @@ private fun ShortcutPage(back: () -> Unit) {
                 Note(
                     "Settings › Accessibility › Installed apps › Keeper › Keeper shortcut. " +
                         "Choose the accessibility button, swipe up with 2 fingers, side and volume up keys, or volume up and down keys.\n\n" +
-                        "Side key: turn on Snip in App List, then Settings › Advanced features › Side button › Double press › Open app › Keeper Snip."
+                        "Side key: keep Snip in App List on, then Settings › Advanced features › Side button › Double press › Open app › Keeper Snip."
                 )
             }
             item { SectionHeader("Pixel and stock Android") }
             item {
                 Note(
                     "Settings › Accessibility › Keeper › Keeper shortcut.\n\n" +
-                        "Back tap: turn on Snip in App List, then Settings › System › Gestures › Quick Tap › Open app › Keeper Snip."
+                        "Back tap: keep Snip in App List on, then Settings › System › Gestures › Quick Tap › Open app › Keeper Snip."
                 )
             }
             item { SectionHeader("Xiaomi HyperOS, MIUI") }
@@ -772,9 +793,106 @@ private fun ShortcutPage(back: () -> Unit) {
             item { SectionHeader("Anything else") }
             item {
                 Note(
-                    "Any feature that can open an app can start a snip: turn on Snip in App List and pick Keeper Snip " +
+                    "Any feature that can open an app can start a snip: keep Snip in App List on and pick Keeper Snip " +
                         "(Good Lock RegiStar back tap, Tasker, Shortcuts apps...). Menu names change a little between versions."
                 )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- edge handle
+
+@Composable
+private fun EdgePage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(Prefs.on(ctx, Prefs.EDGE)) }
+    var leftSide by remember { mutableStateOf(Prefs.on(ctx, Prefs.EDGE_LEFT)) }
+    Page(title = "Edge Handle", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    SwitchPreference(
+                        checked = on,
+                        onCheckedChange = { on = it; Prefs.set(ctx, Prefs.EDGE, it) },
+                        title = "Edge Handle",
+                        summary = "A thin tab on the screen edge. Tap it to snip, drag it up or down to move it.",
+                        startAction = tile(COUIIcons.Sidebar, 0xFFFF9500),
+                        cardListPosition = cardListPositionOf(0, 1),
+                    )
+                }
+            }
+            item { SectionHeader("Side") }
+            item {
+                GroupCard {
+                    listOf(true to "Left Edge", false to "Right Edge").forEachIndexed { i, (l, name) ->
+                        RadioButtonPreference(
+                            title = name,
+                            selected = leftSide == l,
+                            onClick = { leftSide = l; Prefs.set(ctx, Prefs.EDGE_LEFT, l) },
+                            cardListPosition = cardListPositionOf(i, 2),
+                            enabled = on,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- advanced
+
+@Composable
+private fun AdvancedPage(back: () -> Unit, afterReset: () -> Unit) {
+    val ctx = LocalContext.current
+    var askReset by remember { mutableStateOf(false) }
+    var backupState by remember { mutableStateOf<String?>(null) }
+    var importState by remember { mutableStateOf<String?>(null) }
+    val exportL = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> if (uri != null) backupState = if (Backup.write(ctx, uri)) "Saved" else "Failed" }
+    val importL = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) importState = if (Backup.read(ctx, uri)) "Imported" else "Not a Keeper backup" }
+    if (askReset) {
+        Confirm(
+            "Reset App Settings?",
+            "Every setting goes back to its default. Snips on screen and History stay.",
+            "Reset",
+            onConfirm = {
+                Prefs.resetAll(ctx)
+                SnipActivity.resetListed(ctx)
+                afterReset()
+            },
+        ) { askReset = false }
+    }
+    Page(title = "Advanced", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Back Up Settings",
+                        startAction = tile(COUIIcons.UploadCloud, 0xFF0A84FF),
+                        summary = "Save every setting to a file",
+                        statusText = backupState,
+                        cardListPosition = cardListPositionOf(0, 3),
+                        onClick = { exportL.launch("keeper-settings.json") },
+                    )
+                    ArrowPreference(
+                        title = "Import Backup",
+                        startAction = tile(COUIIcons.Import, 0xFF0A84FF),
+                        statusText = importState,
+                        cardListPosition = cardListPositionOf(1, 3),
+                        onClick = { importL.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    )
+                    ArrowPreference(
+                        title = "Reset App Settings",
+                        startAction = tile(COUIIcons.Reset, 0xFFFF3B30),
+                        summary = "Every setting back to its default",
+                        cardListPosition = cardListPositionOf(2, 3),
+                        onClick = { askReset = true },
+                    )
+                }
             }
         }
     }
