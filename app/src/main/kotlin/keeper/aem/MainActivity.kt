@@ -329,7 +329,7 @@ private fun open(ctx: Context, i: Intent) {
 private fun openShortcutSettings(ctx: Context) {
     val comp = ComponentName(ctx, KeeperService::class.java).flattenToString()
     try {
-        ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).putExtra(Intent.EXTRA_COMPONENT_NAME, comp))
+        ctx.startActivity(Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, comp))
     } catch (_: Exception) {
         open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
