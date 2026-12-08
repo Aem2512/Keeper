@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1
+- Fixed: a snip you moved was cut off and only showed over the spot it was taken from.
+
 ## 0.2.0
 - Settings rebuilt in the ColorOS 17 style (like Ambient), with an icon on every row and a minimal Keeper card on top.
 - More ways to start a snip: Snip in the app icon's long-press menu, an optional Keeper Snip app (for Samsung's side key, Pixel Quick Tap, automation apps), an optional edge handle, and a Shortcut Guide for ColorOS, Samsung, Pixel and Xiaomi.

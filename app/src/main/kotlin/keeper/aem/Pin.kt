@@ -58,9 +58,9 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     /** Text of a QR code found in this snip, if any. */
     var qr: String? = null
 
-    /** Image top-left on screen; the window is larger by [pad] on every side for the shadow. */
-    private var x = 0f
-    private var y = 0f
+    /** Image top-left on screen (not View.x/y, which would move the picture inside its window); the window is larger by [pad] on every side for the shadow. */
+    private var posX = 0f
+    private var posY = 0f
     private var pad = 0
     private var radius = 0f
 
@@ -99,8 +99,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     private fun setLayout() {
         lp.width = iw + 2 * pad
         lp.height = ih + 2 * pad
-        lp.x = x.roundToInt() - pad
-        lp.y = y.roundToInt() - pad
+        lp.x = posX.roundToInt() - pad
+        lp.y = posY.roundToInt() - pad
     }
 
     private fun update() {
@@ -115,8 +115,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
 
     fun attachAt(x0: Float, y0: Float, animate: Boolean) {
         readStyle()
-        x = x0
-        y = y0
+        posX = x0
+        posY = y0
         clampNow()
         applyTouchable()
         setLayout()
@@ -158,16 +158,16 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         stopMotion()
         closeMenu()
         val s = svc.screenSize()
-        x = state.cx * s.x - iw / 2f
-        y = state.cy * s.y - ih / 2f
+        posX = state.cx * s.x - iw / 2f
+        posY = state.cy * s.y - ih / 2f
         clampNow()
         update()
     }
 
     private fun updateFractions() {
         val s = svc.screenSize()
-        state.cx = (x + iw / 2f) / s.x
-        state.cy = (y + ih / 2f) / s.y
+        state.cx = (posX + iw / 2f) / s.x
+        state.cy = (posY + ih / 2f) / s.y
     }
 
     /** Allowed range for the image's top-left: at least 40 dp stays on screen. */
@@ -182,8 +182,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     }
 
     private fun clampNow() {
-        x = x.coerceIn(rangeX())
-        y = y.coerceIn(rangeY())
+        posX = posX.coerceIn(rangeX())
+        posY = posY.coerceIn(rangeY())
     }
 
     private fun applyTouchable() {
@@ -259,15 +259,15 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
 
     /** Springs back inside the screen if needed, then saves the position. */
     private fun settle() {
-        val tx = x.coerceIn(rangeX())
-        val ty = y.coerceIn(rangeY())
-        if (tx == x && ty == y) {
+        val tx = posX.coerceIn(rangeX())
+        val ty = posY.coerceIn(rangeY())
+        if (tx == posX && ty == posY) {
             saveSpot()
             return
         }
         if (!svc.animOn()) {
-            x = tx
-            y = ty
+            posX = tx
+            posY = ty
             update()
             saveSpot()
             return
@@ -278,15 +278,15 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             running--
             if (running == 0) saveSpot()
         }
-        springX = SpringAnimation(FloatValueHolder(x)).apply {
+        springX = SpringAnimation(FloatValueHolder(posX)).apply {
             spring = SpringForce(tx).setStiffness(420f).setDampingRatio(0.82f)
-            addUpdateListener { _, v, _ -> x = v; update() }
+            addUpdateListener { _, v, _ -> posX = v; update() }
             addEndListener { _, canceled, _, _ -> if (!canceled) end() }
             start()
         }
-        springY = SpringAnimation(FloatValueHolder(y)).apply {
+        springY = SpringAnimation(FloatValueHolder(posY)).apply {
             spring = SpringForce(ty).setStiffness(420f).setDampingRatio(0.82f)
-            addUpdateListener { _, v, _ -> y = v; update() }
+            addUpdateListener { _, v, _ -> posY = v; update() }
             addEndListener { _, canceled, _, _ -> if (!canceled) end() }
             start()
         }
@@ -296,7 +296,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     private fun fling(vx: Float, vy: Float) {
         val rx = rangeX()
         val ry = rangeY()
-        if (!svc.animOn() || x !in rx || y !in ry) {
+        if (!svc.animOn() || posX !in rx || posY !in ry) {
             settle()
             return
         }
@@ -306,21 +306,21 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             running--
             if (running == 0) settle()
         }
-        flingX = FlingAnimation(FloatValueHolder(x)).apply {
+        flingX = FlingAnimation(FloatValueHolder(posX)).apply {
             setStartVelocity(vx)
             setMinValue(rx.start)
             setMaxValue(rx.endInclusive)
             friction = 2.4f
-            addUpdateListener { _, v, _ -> x = v; update() }
+            addUpdateListener { _, v, _ -> posX = v; update() }
             addEndListener { _, canceled, _, _ -> if (!canceled) end() }
             start()
         }
-        flingY = FlingAnimation(FloatValueHolder(y)).apply {
+        flingY = FlingAnimation(FloatValueHolder(posY)).apply {
             setStartVelocity(vy)
             setMinValue(ry.start)
             setMaxValue(ry.endInclusive)
             friction = 2.4f
-            addUpdateListener { _, v, _ -> y = v; update() }
+            addUpdateListener { _, v, _ -> posY = v; update() }
             addEndListener { _, canceled, _, _ -> if (!canceled) end() }
             start()
         }
@@ -335,16 +335,16 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             return
         }
         stopMotion()
-        val cx = x + iw / 2f
-        val cy = y + ih / 2f
+        val cx = posX + iw / 2f
+        val cy = posY + ih / 2f
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = svc.dur(380)
             interpolator = EASE
             addUpdateListener {
                 val t = it.animatedValue as Float
                 state.scale = from + (to - from) * t
-                x = cx - iw / 2f
-                y = cy - ih / 2f
+                posX = cx - iw / 2f
+                posY = cy - ih / 2f
                 update()
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -538,8 +538,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         val klp = knobLp ?: return
         val s = svc.screenSize()
         val off = svc.dp(10f).roundToInt()
-        klp.x = (x.roundToInt() - off).coerceIn(0, max(0, s.x - klp.width))
-        klp.y = (y.roundToInt() - off).coerceIn(0, max(0, s.y - klp.height))
+        klp.x = (posX.roundToInt() - off).coerceIn(0, max(0, s.x - klp.width))
+        klp.y = (posY.roundToInt() - off).coerceIn(0, max(0, s.y - klp.height))
         try {
             if (add) svc.wm.addView(k, klp) else if (k.isAttachedToWindow) svc.wm.updateViewLayout(k, klp)
         } catch (_: Exception) {
@@ -668,8 +668,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                     stopMotion()
                     downRawX = e.rawX
                     downRawY = e.rawY
-                    startX = x
-                    startY = y
+                    startX = posX
+                    startY = posY
                     moved = false
                     longPressed = false
                     pinching = false
@@ -685,8 +685,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                     val y1 = e.getRawY(1)
                     pinchD0 = max(1f, hypot(x1 - x0, y1 - y0))
                     pinchScale0 = state.scale
-                    pinchFx = ((x0 + x1) / 2 - x) / iw
-                    pinchFy = ((y0 + y1) / 2 - y) / ih
+                    pinchFx = ((x0 + x1) / 2 - posX) / iw
+                    pinchFy = ((y0 + y1) / 2 - posY) / ih
                     pinching = true
                     moved = true
                 }
@@ -699,8 +699,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                         val y1 = e.getRawY(1)
                         val d = hypot(x1 - x0, y1 - y0)
                         state.scale = (pinchScale0 * d / pinchD0).coerceIn(minScale, maxScale)
-                        x = (x0 + x1) / 2 - pinchFx * iw
-                        y = (y0 + y1) / 2 - pinchFy * ih
+                        posX = (x0 + x1) / 2 - pinchFx * iw
+                        posY = (y0 + y1) / 2 - pinchFy * ih
                         update()
                     } else if (!pinching && !longPressed) {
                         val dx = e.rawX - downRawX
@@ -711,8 +711,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                             closeMenu()
                         }
                         if (moved) {
-                            x = startX + dx
-                            y = startY + dy
+                            posX = startX + dx
+                            posY = startY + dy
                             update()
                         }
                     }
@@ -724,8 +724,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                     val keep = if (e.actionIndex == 0) 1 else 0
                     downRawX = e.getRawX(keep)
                     downRawY = e.getRawY(keep)
-                    startX = x
-                    startY = y
+                    startX = posX
+                    startY = posY
                 }
 
                 MotionEvent.ACTION_UP -> {
@@ -841,8 +841,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             val s = svc.screenSize()
             val m = svc.dp(10f).roundToInt()
             val edge = svc.dp(48f).roundToInt()
-            val px = x.roundToInt()
-            val py = y.roundToInt()
+            val px = posX.roundToInt()
+            val py = posY.roundToInt()
             mlp.x = (px + iw / 2 - mw / 2).coerceIn(m, max(m, s.x - mw - m))
             var my = py + ih + m
             below = true
