@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.4
+- Starting a snip: snips already on screen (and the edge handle) now fade out quickly instead of vanishing, then the screen darkens.
+
 ## 0.3.3
 - Starting a snip: the screen now darkens softly in about a third of a second instead of jumping.
 

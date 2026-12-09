@@ -52,12 +52,18 @@ class EdgeHandle(private val svc: KeeperService) {
         }
     }
 
-    fun setHidden(hide: Boolean) {
+    /** Hidden while a screenshot is taken; [fadeMs] > 0 fades it out first. */
+    fun setHidden(hide: Boolean, fadeMs: Long = 0) {
         if (hide == hidden || !view.isAttachedToWindow) return
         hidden = hide
         view.animate().cancel()
         if (hide) {
-            view.visibility = View.INVISIBLE
+            if (fadeMs > 0) {
+                view.animate().alpha(0f).setDuration(fadeMs).setInterpolator(STANDARD)
+                    .withEndAction { view.visibility = View.INVISIBLE }.start()
+            } else {
+                view.visibility = View.INVISIBLE
+            }
         } else {
             view.alpha = 0f
             view.visibility = View.VISIBLE

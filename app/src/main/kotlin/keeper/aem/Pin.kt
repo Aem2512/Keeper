@@ -238,8 +238,11 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         }
     }
 
-    /** Instant hide while a screenshot is taken; fades back in afterwards. */
-    fun setHidden(hide: Boolean) {
+    /**
+     * Hides the snip while a screenshot is taken: a quick fade over [fadeMs] (0 = at once), then
+     * invisible. It fades back in afterwards.
+     */
+    fun setHidden(hide: Boolean, fadeMs: Long = 0) {
         if (!attached || closing || hide == hidden) return
         hidden = hide
         view.animate().cancel()
@@ -247,8 +250,17 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         endReveal()
         cancelPress()
         if (hide) {
-            view.visibility = View.INVISIBLE
-            knob?.visibility = View.INVISIBLE
+            if (fadeMs > 0) {
+                view.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f).setDuration(fadeMs).setInterpolator(STANDARD)
+                    .withEndAction { view.visibility = View.INVISIBLE }.start()
+                knob?.let { k ->
+                    k.animate().alpha(0f).setDuration(fadeMs).setInterpolator(STANDARD)
+                        .withEndAction { k.visibility = View.INVISIBLE }.start()
+                }
+            } else {
+                view.visibility = View.INVISIBLE
+                knob?.visibility = View.INVISIBLE
+            }
         } else {
             view.alpha = 0f
             view.scaleX = 1f

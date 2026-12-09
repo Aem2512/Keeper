@@ -147,13 +147,17 @@ class KeeperService : AccessibilityService() {
     fun capture(delayMs: Long, fromShade: Boolean) {
         if (instance !== this || capturing || crop != null) return
         capturing = true
+        val wait = delayMs + 60 + Prefs.delay(this)
+        // Snips and the edge handle fade out during the wait that is needed anyway, and are fully
+        // gone a few frames before the screenshot, so it never shows them.
+        val fade = dur((wait - 40).coerceIn(0, 200))
         pins.forEach {
             it.closeMenu()
-            it.setHidden(true)
+            it.setHidden(true, fade)
         }
-        edge?.setHidden(true)
+        edge?.setHidden(true, fade)
         if (fromShade) performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-        main.postDelayed({ shoot(retry = true) }, delayMs + 60 + Prefs.delay(this))
+        main.postDelayed({ shoot(retry = true) }, wait)
     }
 
     private fun shoot(retry: Boolean) {
