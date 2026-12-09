@@ -113,6 +113,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Theme
 import io.github.suqi8.coui.kmp.icon.extended.Timer
 import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.github.suqi8.coui.kmp.icon.extended.Favorites
+import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Import
 import io.github.suqi8.coui.kmp.icon.extended.UploadCloud
 import io.github.suqi8.coui.kmp.icon.extended.Lock
@@ -160,7 +161,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Main, Shortcut, Edge, Delay, Style, Buttons, History, Updates, Advanced }
+private enum class Screen { Main, Shortcut, Edge, Delay, Style, Buttons, History, Updates, Advanced, Versions }
 
 @Composable
 private fun SettingsApp(tick: Int, start: String?) {
@@ -196,7 +197,8 @@ private fun SettingsApp(tick: Int, start: String?) {
                         Screen.Main -> MainPage(tick) { screen = it }
                         Screen.Shortcut -> ShortcutPage(back)
                         Screen.Edge -> EdgePage(back)
-                        Screen.Advanced -> AdvancedPage(back) { screen = Screen.Main }
+                        Screen.Advanced -> AdvancedPage(back, { screen = Screen.Versions }) { screen = Screen.Main }
+                        Screen.Versions -> VersionsPage { screen = Screen.Advanced }
                         Screen.Delay -> DelayPage(back)
                         Screen.Style -> StylePage(back)
                         Screen.Buttons -> ButtonsPage(back)
@@ -386,7 +388,10 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
     var qrOn by remember { mutableStateOf(Prefs.on(ctx, Prefs.QR)) }
     var listed by remember { mutableStateOf(SnipActivity.listed(ctx)) }
     var closed by remember { mutableIntStateOf(0) }
-    val pinsNow = remember(tick, closed) { KeeperService.instance?.pins?.size ?: PinStore(ctx).loadStates().size }
+    val pinsNow = remember(tick, closed) {
+        val svc = KeeperService.instance
+        if (svc != null && svc.enabled()) svc.pins.size else PinStore(ctx).loadStates().size
+    }
 
     Page(title = "Keeper", immersive = true) {
         StretchList {
@@ -421,6 +426,15 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                 }
             }
 
+            item {
+                GroupCard {
+                    PrefSwitch(
+                        "Enabled", Prefs.ENABLED, cardListPositionOf(0, 1),
+                        summary = "Off: snips on screen go away (they come back when you switch on) and every shortcut opens Keeper instead.",
+                        icon = tile(COUIIcons.Ok, 0xFF34C759),
+                    ) { closed++ }
+                }
+            }
             item { SectionHeader("Start a Snip") }
             item {
                 GroupCard {
@@ -572,7 +586,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         cardListPosition = cardListPositionOf(1, 2),
                         onClick = {
                             val svc = KeeperService.instance
-                            if (svc != null) svc.closeAll() else PinStore(ctx).clear()
+                            if (svc != null && svc.enabled()) svc.closeAll() else PinStore(ctx).clear()
                             closed++
                         },
                     )
@@ -843,7 +857,7 @@ private fun EdgePage(back: () -> Unit) {
 // ---------------------------------------------------------------- advanced
 
 @Composable
-private fun AdvancedPage(back: () -> Unit, afterReset: () -> Unit) {
+private fun AdvancedPage(back: () -> Unit, versions: () -> Unit, afterReset: () -> Unit) {
     val ctx = LocalContext.current
     var askReset by remember { mutableStateOf(false) }
     var backupState by remember { mutableStateOf<String?>(null) }
@@ -891,6 +905,18 @@ private fun AdvancedPage(back: () -> Unit, afterReset: () -> Unit) {
                         summary = "Every setting back to its default",
                         cardListPosition = cardListPositionOf(2, 3),
                         onClick = { askReset = true },
+                    )
+                }
+            }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Version History",
+                        startAction = tile(COUIIcons.Notes, 0xFFFF9F0A),
+                        summary = "Every Keeper version and what it changed",
+                        statusText = remember { Updater.current(ctx) },
+                        cardListPosition = cardListPositionOf(0, 1),
+                        onClick = versions,
                     )
                 }
             }
@@ -966,6 +992,26 @@ private fun StyleGlyph(style: Int) {
             val r = 2.6.dp.toPx()
             listOf(tl, Offset(m + sz.width, m), Offset(m, m + sz.height), Offset(m + sz.width, m + sz.height))
                 .forEach { drawCircle(ink, r, it) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- version history
+
+@Composable
+private fun VersionsPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    val entries = remember { Changelog.load(ctx) }
+    val current = remember { Updater.current(ctx) }
+    Page(title = "Version History", onBack = back, immersive = true) {
+        PageList {
+            if (entries.isEmpty()) {
+                item { Note("No release notes in this build.") }
+            }
+            entries.forEach { e ->
+                item { SectionHeader(if (e.version == current) "${e.version} (installed)" else e.version) }
+                item { Note(e.notes.ifBlank { "No notes." }) }
+            }
         }
     }
 }
@@ -1126,6 +1172,7 @@ private fun UpdatesPage(back: () -> Unit, tick: Int) {
     var progress by remember { mutableStateOf<String?>(null) }
     var auto by remember { mutableStateOf(Updater.auto(ctx)) }
     var notifyAsked by remember { mutableIntStateOf(0) }
+    val changelog = remember { Changelog.load(ctx) }
 
     fun check() {
         if (busy) return
@@ -1188,11 +1235,12 @@ private fun UpdatesPage(back: () -> Unit, tick: Int) {
             }
             if (available && notes.isNotBlank()) {
                 item { SectionHeader("What's new in $latest") }
-                item {
-                    GroupCard {
-                        Text(text = notes.trim(), fontSize = 14.sp, modifier = Modifier.padding(16.dp))
-                    }
-                }
+                item { Note(Changelog.tidyBody(notes)) }
+            }
+            val mine = changelog.firstOrNull { it.version == current }
+            if (mine != null && mine.notes.isNotBlank()) {
+                item { SectionHeader(if (available) "Installed: $current" else "What's new in $current") }
+                item { Note(mine.notes) }
             }
             item { SectionHeader("Automatic Check") }
             item {

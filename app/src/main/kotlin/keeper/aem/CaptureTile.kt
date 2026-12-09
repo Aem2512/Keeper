@@ -20,7 +20,7 @@ class CaptureTile : TileService() {
     override fun onClick() {
         super.onClick()
         val service = KeeperService.instance
-        if (service != null) {
+        if (service != null && service.enabled()) {
             // Wait for the shade to finish closing so it is not in the screenshot.
             service.capture(delayMs = 550, fromShade = true)
             return

@@ -16,7 +16,7 @@ class SnipActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val service = KeeperService.instance
-        if (service != null) {
+        if (service != null && service.enabled()) {
             service.capture(delayMs = 300, fromShade = false)
         } else {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

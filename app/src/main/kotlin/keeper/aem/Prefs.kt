@@ -9,6 +9,8 @@ import java.io.File
 
 /** Keeper's settings. Every switch reads its default from [DEFAULTS]. */
 object Prefs {
+    /** Keeper on or off (like Ambient's Enabled): off hides every snip and ignores every trigger. */
+    const val ENABLED = "enabled"
     const val ANIM = "anim"
     const val GRID = "grid"
     const val ROUND = "round"
@@ -49,6 +51,7 @@ object Prefs {
     const val SNAP_MAX = 48
 
     private val DEFAULTS = mapOf(
+        ENABLED to true,
         ANIM to true,
         GRID to true,
         ROUND to true,

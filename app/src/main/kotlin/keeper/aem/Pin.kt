@@ -291,6 +291,21 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             .setInterpolator(STANDARD).withEndAction { detach() }.start()
     }
 
+    /** Keeper switched off: fades out and removes its windows, keeping the saved snip. */
+    fun retire() {
+        if (closing) return
+        closing = true
+        stopMotion()
+        closeMenu()
+        hideKnob()
+        endReveal()
+        cancelPress()
+        if (!attached) return
+        view.animate().cancel()
+        view.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(svc.dur(220))
+            .setInterpolator(STANDARD).withEndAction { detach() }.start()
+    }
+
     /** Removes the windows at once and keeps the saved pin (service stopping). */
     fun detach() {
         stopMotion()
@@ -988,6 +1003,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                 setStroke(svc.dp(1f).roundToInt().coerceAtLeast(1), g.edge)
             }
         }
+        /** The whole screen, small and blurred, shifted so the panel shows the part behind it. */
         private val blur = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_XY }
         private val tint = View(svc)
         private val row = LinearLayout(svc).apply {
@@ -1002,6 +1018,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         init {
             val m = FrameLayout.LayoutParams.MATCH_PARENT
             root.addView(blur, FrameLayout.LayoutParams(m, m))
+            root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.invalidateOutline() }
             root.addView(tint, FrameLayout.LayoutParams(m, m))
             root.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             fun on(key: String) = Prefs.on(svc, key)
@@ -1132,18 +1149,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                 })
             }
             box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            // Grow the panel if the confirmation needs more room, keeping it centred.
-            val need = box.measuredWidth
-            if (need > mlp.width) {
-                val s = svc.screenSize()
-                val m = svc.dp(10f).roundToInt()
-                mlp.x = (mlp.x - (need - mlp.width) / 2).coerceIn(m, max(m, s.x - need - m))
-                mlp.width = need
-                try {
-                    svc.wm.updateViewLayout(root, mlp)
-                } catch (_: Exception) {
-                }
-            }
+            // The panel narrows (or widens) to fit the confirmation, keeping its centre.
+            morphWidth(box.measuredWidth)
             root.addView(box, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
             ))
@@ -1223,20 +1230,16 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             }
         }
 
-        /** Cuts the part of [shot] behind the panel, shrinks it and blurs it. */
+        /**
+         * Shrinks [shot] to a third and lays it, blurred, under the whole screen; the panel shows
+         * the part behind it, so the blur stays right when the panel moves or changes size.
+         */
+        @Suppress("UNUSED_PARAMETER")
         private fun setBlur(shot: Bitmap, sw: Int, sh: Int, mw: Int, mh: Int): Boolean = try {
-            val kx = shot.width / sw.toFloat()
-            val ky = shot.height / sh.toFloat()
-            val l = (mlp.x * kx).roundToInt().coerceIn(0, shot.width - 1)
-            val t = (mlp.y * ky).roundToInt().coerceIn(0, shot.height - 1)
-            val w = (mw * kx).roundToInt().coerceIn(1, shot.width - l)
-            val h = (mh * ky).roundToInt().coerceIn(1, shot.height - t)
-            val small = Bitmap.createBitmap(max(1, w / 3), max(1, h / 3), Bitmap.Config.ARGB_8888)
-            Canvas(small).drawBitmap(
-                shot, android.graphics.Rect(l, t, l + w, t + h),
-                android.graphics.Rect(0, 0, small.width, small.height), Paint(Paint.FILTER_BITMAP_FLAG)
-            )
+            val small = Bitmap.createScaledBitmap(shot, max(1, shot.width / 3), max(1, shot.height / 3), true)
             blur.setImageBitmap(small)
+            blur.layoutParams = FrameLayout.LayoutParams(sw, sh)
+            alignBlur()
             val r = svc.dp(22f)
             blur.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
             true
@@ -1244,6 +1247,36 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             false
         } finally {
             shot.recycle()
+        }
+
+        private fun alignBlur() {
+            blur.translationX = -mlp.x.toFloat()
+            blur.translationY = -mlp.y.toFloat()
+        }
+
+        /** Smoothly resizes the panel to [w] wide around its centre (the blur keeps its place). */
+        private fun morphWidth(w: Int) {
+            val s = svc.screenSize()
+            val m = svc.dp(10f).roundToInt()
+            val fromX = mlp.x
+            val fromW = mlp.width
+            val toX = (fromX + (fromW - w) / 2).coerceIn(m, max(m, s.x - w - m))
+            if (fromW == w && fromX == toX) return
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = svc.dur(320)
+                interpolator = EASE
+                addUpdateListener {
+                    val t = it.animatedValue as Float
+                    mlp.x = (fromX + (toX - fromX) * t).roundToInt()
+                    mlp.width = (fromW + (w - fromW) * t).roundToInt()
+                    alignBlur()
+                    try {
+                        if (root.isAttachedToWindow) svc.wm.updateViewLayout(root, mlp)
+                    } catch (_: Exception) {
+                    }
+                }
+                start()
+            }
         }
 
         fun dismiss() {

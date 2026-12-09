@@ -43,7 +43,15 @@ class KeeperService : AccessibilityService() {
 
     private val buttonCallback = object : AccessibilityButtonController.AccessibilityButtonCallback() {
         override fun onClicked(controller: AccessibilityButtonController) {
-            capture(delayMs = 150, fromShade = false)
+            if (enabled()) {
+                capture(delayMs = 150, fromShade = false)
+            } else {
+                // Switched off: the shortcut opens Keeper so it can be switched back on.
+                try {
+                    startActivity(Intent(this@KeeperService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 
@@ -51,6 +59,7 @@ class KeeperService : AccessibilityService() {
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             Prefs.ROUND, Prefs.SHADOW, Prefs.ANIM -> pins.forEach { it.restyle() }
+            Prefs.ENABLED -> applyEnabled()
             Prefs.EDGE -> updateEdge()
             Prefs.EDGE_LEFT -> {
                 // Move it to the other side: out on the old edge, in on the new one.
@@ -72,7 +81,7 @@ class KeeperService : AccessibilityService() {
         } catch (_: Exception) {
         }
         Prefs.sp(this).registerOnSharedPreferenceChangeListener(prefListener)
-        restorePins()
+        if (enabled()) restorePins()
         updateEdge()
         refreshTile()
         Updater.schedule(this, false)
@@ -127,9 +136,26 @@ class KeeperService : AccessibilityService() {
         }
     }
 
+    fun enabled() = Prefs.on(this, Prefs.ENABLED)
+
+    /** Enabled switched: bring the snips and the edge handle back, or fade them away (kept). */
+    private fun applyEnabled() {
+        if (instance !== this) return
+        if (enabled()) {
+            restorePins()
+        } else {
+            crop?.dismissNow()
+            store.saveStates(pins.map { it.state })
+            pins.toList().forEach { it.retire() }
+            pins.clear()
+        }
+        updateEdge()
+        refreshTile()
+    }
+
     private fun updateEdge() {
         if (instance !== this) return
-        val want = Prefs.on(this, Prefs.EDGE)
+        val want = Prefs.on(this, Prefs.EDGE) && enabled()
         if (want && edge == null) {
             edge = EdgeHandle(this).also { it.show() }
         } else if (!want) {
@@ -145,7 +171,7 @@ class KeeperService : AccessibilityService() {
      * Delay setting, then takes the screenshot. Ignored while a capture or the crop screen runs.
      */
     fun capture(delayMs: Long, fromShade: Boolean) {
-        if (instance !== this || capturing || crop != null) return
+        if (instance !== this || capturing || crop != null || !enabled()) return
         capturing = true
         val wait = delayMs + 60 + Prefs.delay(this)
         // Snips and the edge handle fade out during the wait that is needed anyway, and are fully
@@ -297,6 +323,7 @@ class KeeperService : AccessibilityService() {
 
     /** Pins a snip from History again, in the middle of the screen. */
     fun pinFromHistory(file: File) {
+        if (!enabled()) return
         io.execute {
             val bmp = try {
                 BitmapFactory.decodeFile(file.path)
@@ -322,7 +349,8 @@ class KeeperService : AccessibilityService() {
     }
 
     fun saveStates() {
-        if (instance === this) store.saveStates(pins.map { it.state })
+        // While switched off the list is empty on purpose: never overwrite the kept snips.
+        if (instance === this && enabled()) store.saveStates(pins.map { it.state })
     }
 
     /** Closes every snip; with [first], that one goes first and the rest follow in a quick cascade. */
@@ -345,7 +373,7 @@ class KeeperService : AccessibilityService() {
             store.cleanOrphans(states.map { it.id }.toSet())
             val loaded = states.mapNotNull { s -> store.readImage(s.id)?.let { s to it } }
             main.post {
-                if (instance !== this) return@post
+                if (instance !== this || !enabled()) return@post
                 for ((s, bmp) in loaded) {
                     if (pins.any { it.state.id == s.id }) continue
                     val pin = Pin(this, bmp, s)
