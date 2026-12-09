@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.9
+- Fixed: after you moved the selected area, the blur behind the crop screen's X and pin buttons turned into a plain tint.
+
 ## 0.3.8
 - Cropping Guidelines are now off by default.
 - Cleaner Settings: no description under Enabled and Shortcut Guide.

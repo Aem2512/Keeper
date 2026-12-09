@@ -347,7 +347,10 @@ class CropOverlay(
             val r = bar.height() / 2
             barPath.reset()
             barPath.addRoundRect(bar, r, r, Path.Direction.CW)
-            val blurred = blurReady && c.isHardwareAccelerated
+            // Android drops a recording that went undrawn for a frame (the bar hides while you
+            // drag the area), so record the blur again before showing it.
+            if (blurReady && !blurNode.hasDisplayList()) buildBlur(width, height)
+            val blurred = blurReady && c.isHardwareAccelerated && blurNode.hasDisplayList()
             if (blurred) {
                 c.save()
                 c.clipPath(barPath)
