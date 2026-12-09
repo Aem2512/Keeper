@@ -11,6 +11,9 @@ import java.io.File
 object Prefs {
     /** Keeper on or off (like Ambient's Enabled): off hides every snip and ignores every trigger. */
     const val ENABLED = "enabled"
+
+    /** The first-run Setup Guide was finished (or skipped). */
+    const val GUIDE_DONE = "guideDone"
     const val ANIM = "anim"
     const val GRID = "grid"
     const val ROUND = "round"

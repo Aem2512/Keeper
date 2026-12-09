@@ -161,13 +161,34 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Main, Shortcut, Edge, Delay, Style, Buttons, History, Updates, Advanced, Versions }
+private enum class Screen { Guide, Main, Shortcut, Edge, Delay, Style, Buttons, History, Updates, Advanced, Versions }
 
 @Composable
 private fun SettingsApp(tick: Int, start: String?) {
     val ctx = LocalContext.current
-    var screen by rememberSaveable { mutableStateOf(if (start == "updates") Screen.Updates else Screen.Main) }
-    val back = { screen = Screen.Main }
+    var screen by rememberSaveable {
+        mutableStateOf(
+            when {
+                start == "updates" -> Screen.Updates
+                !Prefs.on(ctx, Prefs.GUIDE_DONE) -> Screen.Guide
+                else -> Screen.Main
+            }
+        )
+    }
+    // Where the Shortcut Guide goes back to (it opens from Main and from the Setup Guide).
+    var shortcutFrom by rememberSaveable { mutableStateOf(Screen.Main) }
+    val finishGuide = {
+        Prefs.set(ctx, Prefs.GUIDE_DONE, true)
+        screen = Screen.Main
+    }
+    val back = {
+        screen = when (screen) {
+            Screen.Guide -> { Prefs.set(ctx, Prefs.GUIDE_DONE, true); Screen.Main }
+            Screen.Shortcut -> shortcutFrom
+            Screen.Versions -> Screen.Advanced
+            else -> Screen.Main
+        }
+    }
     // the phone's own accent colour (Material You / ColorOS theme colour) for switches, sliders, links
     val accent = remember(tick) {
         try {
@@ -194,11 +215,12 @@ private fun SettingsApp(tick: Int, start: String?) {
                     label = "page",
                 ) { s ->
                     when (s) {
-                        Screen.Main -> MainPage(tick) { screen = it }
+                        Screen.Guide -> GuidePage(tick, finishGuide) { shortcutFrom = Screen.Guide; screen = Screen.Shortcut }
+                        Screen.Main -> MainPage(tick) { shortcutFrom = Screen.Main; screen = it }
                         Screen.Shortcut -> ShortcutPage(back)
                         Screen.Edge -> EdgePage(back)
-                        Screen.Advanced -> AdvancedPage(back, { screen = Screen.Versions }) { screen = Screen.Main }
-                        Screen.Versions -> VersionsPage { screen = Screen.Advanced }
+                        Screen.Advanced -> AdvancedPage(back, { screen = Screen.Versions }, { screen = Screen.Guide }) { screen = Screen.Guide }
+                        Screen.Versions -> VersionsPage(back)
                         Screen.Delay -> DelayPage(back)
                         Screen.Style -> StylePage(back)
                         Screen.Buttons -> ButtonsPage(back)
@@ -366,6 +388,62 @@ private fun a11yOn(ctx: Context): Boolean {
     return enabled.split(':').any { it.equals(me.flattenToString(), true) || it.equals(me.flattenToShortString(), true) }
 }
 
+/** Android is not restricting Keeper in the background (battery optimization off). */
+private fun batteryFree(ctx: Context): Boolean = try {
+    ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+} catch (_: Exception) {
+    false
+}
+
+/** Android's own "Let app always run in background?" question, or the battery list if that fails. */
+@android.annotation.SuppressLint("BatteryLife")
+private fun askBattery(ctx: Context) {
+    try {
+        ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName)))
+    } catch (_: Exception) {
+        open(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+}
+
+/** Background settings per phone family: (family, steps). */
+private val BRAND_STEPS = listOf(
+    "ColorOS, OxygenOS, realme UI" to
+        "• App Info › Battery usage: turn on Allow background activity and Allow auto launch.\n" +
+        "• Phone Manager may flag Keeper because it uses Accessibility: trust or allow it.\n" +
+        "• Recent apps: pull Keeper's card down (or tap ⋮) and Lock it.",
+    "Samsung One UI" to
+        "• App Info › Battery: Unrestricted.\n" +
+        "• Settings › Battery › Background usage limits: add Keeper to Never sleeping apps, and make sure it is not in Sleeping or Deep sleeping apps.\n" +
+        "• Recent apps: tap Keeper's icon › Keep open.",
+    "Pixel and stock Android (Motorola, Nothing...)" to
+        "• App Info › App battery usage: Unrestricted (Allow background usage on).\n" +
+        "• Nothing else is needed.",
+    "Xiaomi HyperOS, MIUI, POCO" to
+        "• App Info › Battery saver: No restrictions.\n" +
+        "• App Info › Autostart: on.\n" +
+        "• Recent apps: long-press Keeper's card and tap the lock.",
+    "vivo OriginOS, Funtouch, iQOO" to
+        "• Settings › Battery › Background power consumption management › Keeper: Allow.\n" +
+        "• i Manager › App manager › Auto-start manager: Keeper on.\n" +
+        "• Recent apps: pull Keeper's card down to lock it.",
+    "HONOR, Huawei" to
+        "• Settings › Battery › App launch › Keeper: switch to Manage manually and turn on Auto-launch, Secondary launch and Run in background.\n" +
+        "• Recent apps: pull Keeper's card down to lock it.",
+)
+
+/** Which entry of [BRAND_STEPS] fits this phone. */
+private fun myBrand(): Int {
+    val m = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
+    return when {
+        listOf("oppo", "oneplus", "realme").any { it in m } -> 0
+        "samsung" in m -> 1
+        listOf("xiaomi", "redmi", "poco").any { it in m } -> 3
+        listOf("vivo", "iqoo").any { it in m } -> 4
+        listOf("honor", "huawei").any { it in m } -> 5
+        else -> 2
+    }
+}
+
 private fun delayName(ms: Int) = when (ms) {
     0 -> "No Delay"
     1000 -> "1 second"
@@ -381,6 +459,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val pkgUri = Uri.parse("package:" + ctx.packageName)
     val a11y = remember(tick) { a11yOn(ctx) }
+    val battery = remember(tick) { batteryFree(ctx) }
     val historyCount = remember(tick) { History.list(ctx).size }
     val delay = remember(tick) { Prefs.delay(ctx) }
     val style = remember(tick) { Prefs.style(ctx) }
@@ -395,32 +474,41 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
 
     Page(title = "Keeper", immersive = true) {
         StretchList {
-            if (!a11y) {
-                item { Warning { openShortcutSettings(ctx) } }
+            if (!a11y) item { Warning { openShortcutSettings(ctx) } }
+            if (!a11y || !battery) {
                 item { SectionHeader("Setup") }
                 item {
                     GroupCard {
+                        val n = 4
                         ArrowPreference(
                             title = "Accessibility",
                             summary = "Lets Keeper take the screenshot and keep snips on top of everything. It reads nothing on your screen.",
                             startAction = tile(COUIIcons.SettingsIcon, 0xFF8E8E93),
-                            statusText = "Set up",
-                            cardListPosition = cardListPositionOf(0, 3),
-                            onClick = { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                            statusText = if (a11y) "On" else "Set up",
+                            cardListPosition = cardListPositionOf(0, n),
+                            onClick = if (a11y) null else ({ open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }),
                         )
                         ArrowPreference(
                             title = "Allow Restricted Settings",
                             summary = "Switch greyed out? Android blocks it for apps not from the Play Store. In App Info, tap ⋮ (top right), then Allow restricted settings.",
                             startAction = tile(COUIIcons.Help, 0xFFFF9500),
-                            cardListPosition = cardListPositionOf(1, 3),
+                            cardListPosition = cardListPositionOf(1, n),
                             onClick = { open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)) },
                         )
                         ArrowPreference(
-                            title = "Phone Manager",
-                            summary = "ColorOS may warn about Keeper or switch it off because it uses Accessibility. Choose to trust or allow it, then turn Keeper back on.",
+                            title = "Battery: Unrestricted",
+                            summary = "So Android does not stop Keeper in the background.",
+                            startAction = tile(COUIIcons.Timer, 0xFF34C759),
+                            statusText = if (battery) "On" else "Allow",
+                            cardListPosition = cardListPositionOf(2, n),
+                            onClick = if (battery) null else ({ askBattery(ctx) }),
+                        )
+                        ArrowPreference(
+                            title = "Run the Setup Guide",
+                            summary = "Step by step, with the settings for your phone",
                             startAction = tile(COUIIcons.Ok, 0xFF34C759),
-                            cardListPosition = cardListPositionOf(2, 3),
-                            onClick = { openPhoneManager(ctx) },
+                            cardListPosition = cardListPositionOf(3, n),
+                            onClick = { Prefs.set(ctx, Prefs.GUIDE_DONE, false); go(Screen.Guide) },
                         )
                     }
                 }
@@ -740,6 +828,115 @@ private fun Hero(pull: Float) {
     }
 }
 
+// ---------------------------------------------------------------- setup guide
+
+@Composable
+private fun GuidePage(tick: Int, done: () -> Unit, shortcuts: () -> Unit) {
+    val ctx = LocalContext.current
+    val pkgUri = Uri.parse("package:" + ctx.packageName)
+    val a11y = remember(tick) { a11yOn(ctx) }
+    val battery = remember(tick) { batteryFree(ctx) }
+    val brand = remember { myBrand() }
+    val appInfo = { open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)) }
+    fun st(ok: Boolean) = if (ok) "On" else "Set up"
+    Page(title = "Set Up Keeper", immersive = true) {
+        PageList {
+            item { SectionHeader("1  Permissions") }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Allow Restricted Settings",
+                        summary = "Android blocks the next step for apps not from the Play Store. In App Info, tap ⋮ (top right), then Allow restricted settings.",
+                        startAction = tile(COUIIcons.Help, 0xFFFF9500),
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = appInfo,
+                    )
+                    ArrowPreference(
+                        title = "Accessibility",
+                        summary = "Lets Keeper take the screenshot when you start a snip and keep snips on top of everything. It reads nothing on your screen.",
+                        startAction = tile(COUIIcons.SettingsIcon, 0xFF0A84FF),
+                        statusText = st(a11y),
+                        cardListPosition = cardListPositionOf(1, 2),
+                        onClick = { open(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    )
+                }
+            }
+            item { SectionHeader("2  Keep Keeper running") }
+            item {
+                GroupCard {
+                    val n = if (brand == 0) 3 else 2
+                    ArrowPreference(
+                        title = "Battery: Unrestricted",
+                        summary = "Android asks whether Keeper may always run in the background. Allow it, so snips stay and shortcuts answer at once.",
+                        startAction = tile(COUIIcons.Timer, 0xFF34C759),
+                        statusText = if (battery) "On" else "Allow",
+                        cardListPosition = cardListPositionOf(0, n),
+                        onClick = { askBattery(ctx) },
+                    )
+                    ArrowPreference(
+                        title = "App Info",
+                        summary = "For the steps below.",
+                        startAction = tile(COUIIcons.SettingsIcon, 0xFF8E8E93),
+                        cardListPosition = cardListPositionOf(1, n),
+                        onClick = appInfo,
+                    )
+                    if (brand == 0) {
+                        ArrowPreference(
+                            title = "Phone Manager",
+                            summary = "If it warns about Keeper or switches it off, trust or allow it, then turn Keeper back on in Accessibility.",
+                            startAction = tile(COUIIcons.Ok, 0xFF34C759),
+                            cardListPosition = cardListPositionOf(2, n),
+                            onClick = { openPhoneManager(ctx) },
+                        )
+                    }
+                }
+            }
+            item { SectionHeader("On your phone: ${BRAND_STEPS[brand].first}") }
+            item { Note(BRAND_STEPS[brand].second) }
+            item { SectionHeader("3  Start a snip") }
+            item {
+                GroupCard {
+                    val tileRow = Build.VERSION.SDK_INT >= 33
+                    val n = if (tileRow) 2 else 1
+                    ArrowPreference(
+                        title = "Choose a Shortcut",
+                        summary = "2-finger swipe, volume keys, accessibility button, side key, edge handle...",
+                        startAction = tile(COUIIcons.Help, 0xFF0A84FF),
+                        cardListPosition = cardListPositionOf(0, n),
+                        onClick = shortcuts,
+                    )
+                    if (tileRow) {
+                        ArrowPreference(
+                            title = "Add Quick Settings Tile",
+                            startAction = tile(COUIIcons.Add, 0xFF34C759),
+                            cardListPosition = cardListPositionOf(1, n),
+                            onClick = { addTile(ctx) },
+                        )
+                    }
+                }
+            }
+            item {
+                GroupCard {
+                    ArrowPreference(
+                        title = "Done",
+                        summary = if (a11y) "Keeper is ready." else "You can come back here from Settings any time.",
+                        startAction = tile(COUIIcons.Ok, 0xFF34C759),
+                        cardListPosition = cardListPositionOf(0, 1),
+                        onClick = done,
+                    )
+                }
+            }
+            item { SectionHeader("Other phones") }
+            BRAND_STEPS.forEachIndexed { i, (name, steps) ->
+                if (i != brand) {
+                    item { SectionHeader(name) }
+                    item { Note(steps) }
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- shortcut guide
 
 @Composable
@@ -857,9 +1054,21 @@ private fun EdgePage(back: () -> Unit) {
 // ---------------------------------------------------------------- advanced
 
 @Composable
-private fun AdvancedPage(back: () -> Unit, versions: () -> Unit, afterReset: () -> Unit) {
+private fun AdvancedPage(back: () -> Unit, versions: () -> Unit, guide: () -> Unit, afterReset: () -> Unit) {
     val ctx = LocalContext.current
     var askReset by remember { mutableStateOf(false) }
+    var askGuide by remember { mutableStateOf(false) }
+    if (askGuide) {
+        Confirm(
+            "Show the Setup Guide?",
+            "Keeper opens the way a new user first sees it. Your settings and snips stay.",
+            "Show Setup Guide",
+            onConfirm = {
+                Prefs.set(ctx, Prefs.GUIDE_DONE, false)
+                guide()
+            },
+        ) { askGuide = false }
+    }
     var backupState by remember { mutableStateOf<String?>(null) }
     var importState by remember { mutableStateOf<String?>(null) }
     val exportL = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -911,11 +1120,18 @@ private fun AdvancedPage(back: () -> Unit, versions: () -> Unit, afterReset: () 
             item {
                 GroupCard {
                     ArrowPreference(
+                        title = "Show Setup Guide",
+                        startAction = tile(COUIIcons.Help, 0xFF30B0C7),
+                        summary = "See Keeper the way a new user does",
+                        cardListPosition = cardListPositionOf(0, 2),
+                        onClick = { askGuide = true },
+                    )
+                    ArrowPreference(
                         title = "Version History",
                         startAction = tile(COUIIcons.Notes, 0xFFFF9F0A),
                         summary = "Every Keeper version and what it changed",
                         statusText = remember { Updater.current(ctx) },
-                        cardListPosition = cardListPositionOf(0, 1),
+                        cardListPosition = cardListPositionOf(1, 2),
                         onClick = versions,
                     )
                 }

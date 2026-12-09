@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.7
+- New Setup Guide on first launch: permissions, keeping Keeper running in the background (Android's battery exemption plus the exact steps for your phone: ColorOS, OxygenOS, realme UI, Samsung One UI, Pixel, Xiaomi, vivo, HONOR and Huawei), then picking a shortcut.
+- Settings shows a Setup card with a Battery: Unrestricted step whenever Keeper is still restricted.
+- New Advanced › Show Setup Guide (asks first), to see Keeper the way a new user does.
+
 ## 0.3.6
 - New Enabled switch at the top of Settings: off hides every snip (they come back when you switch on) and every shortcut opens Keeper instead.
 - Updates now shows the patch notes of your version (and of the new one when an update is waiting).
