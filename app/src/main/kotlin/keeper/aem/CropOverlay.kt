@@ -56,7 +56,9 @@ class CropOverlay(
             return
         }
         view.requestFocus()
-        animateDim(1f, svc.dur(260), EASE) {}
+        // The screen darkens softly (ease in and out) instead of jumping, but quickly enough
+        // that it never feels like waiting.
+        animateDim(1f, svc.dur(320), STANDARD) {}
     }
 
     /** Animated cancel. */

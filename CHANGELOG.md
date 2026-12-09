@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.3
+- Starting a snip: the screen now darkens softly in about a third of a second instead of jumping.
+
 ## 0.3.2
 - Holding a snip now feels like the original 3D Touch: it sinks fast, swells slowly while you hold, then gets a quick springy lift as the menu blooms out of it, fast and out of a blur.
 - The menu's blur snapshot is taken during the hold, so the menu opens without waiting.
