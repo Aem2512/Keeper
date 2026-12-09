@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.5
+- Hold the red X in a snip's menu (with two or more snips on screen) to close them all: the menu turns into a red "Close All" button to confirm, and the snips leave in a quick cascade.
+
 ## 0.3.4
 - Starting a snip: snips already on screen (and the edge handle) now fade out quickly instead of vanishing, then the screen darkens.
 

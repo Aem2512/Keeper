@@ -325,8 +325,14 @@ class KeeperService : AccessibilityService() {
         if (instance === this) store.saveStates(pins.map { it.state })
     }
 
-    fun closeAll() {
-        pins.toList().forEach { it.close() }
+    /** Closes every snip; with [first], that one goes first and the rest follow in a quick cascade. */
+    fun closeAll(first: Pin? = null) {
+        val list = pins.toList().sortedBy { if (it === first) 0 else 1 }
+        if (first == null || !animOn()) {
+            list.forEach { it.close() }
+            return
+        }
+        list.forEachIndexed { i, p -> main.postDelayed({ p.close() }, i * 35L) }
     }
 
     private fun restorePins() {

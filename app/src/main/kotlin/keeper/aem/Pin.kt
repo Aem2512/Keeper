@@ -1030,17 +1030,27 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                 closeMenu()
                 lock()
             }
-            if (on(Prefs.BTN_CLOSE)) add(R.drawable.ic_close, g.red) { close() }
+            if (on(Prefs.BTN_CLOSE)) {
+                add(R.drawable.ic_close, g.red) { if (!confirming) close() }
+                    .setOnLongClickListener { askCloseAll() }
+            }
         }
 
-        private fun add(icon: Int, color: Int = g.ink, action: () -> Unit) {
+        private fun add(icon: Int, color: Int = g.ink, action: () -> Unit): ImageView {
             val size = svc.dp(44f).roundToInt()
+            val b = button(icon, color, action)
+            row.addView(b, LinearLayout.LayoutParams(size, size))
+            return b
+        }
+
+        /** A round ColorOS icon button: a pressed circle, and it sinks under the finger. */
+        private fun button(icon: Int, color: Int, action: () -> Unit): ImageView {
             val p = svc.dp(11f).roundToInt()
             fun circle(c: Int) = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(c)
             }
-            row.addView(ImageView(svc).apply {
+            return ImageView(svc).apply {
                 setImageResource(icon)
                 imageTintList = ColorStateList.valueOf(color)
                 setPadding(p, p, p, p)
@@ -1067,7 +1077,85 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                         action()
                     }
                 }
-            }, LinearLayout.LayoutParams(size, size))
+            }
+        }
+
+        private var confirming = false
+
+        /**
+         * Holding the red X with several snips on screen: the buttons give way to a confirmation,
+         * a red "Close All" pill and a cancel button. Returns false with fewer than two snips
+         * (then letting go just closes this one).
+         */
+        private fun askCloseAll(): Boolean {
+            val n = svc.pins.size
+            if (gone || confirming || n < 2) return false
+            confirming = true
+            root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            val h = svc.dp(44f).roundToInt()
+            val p = svc.dp(6f).roundToInt()
+            val pill = android.widget.TextView(svc).apply {
+                text = "Close All $n"
+                setTextColor(Color.WHITE)
+                textSize = 15f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                gravity = Gravity.CENTER
+                val sp = svc.dp(18f).roundToInt()
+                setPadding(sp, 0, sp, 0)
+                background = GradientDrawable().apply {
+                    cornerRadius = h / 2f
+                    setColor(g.red)
+                }
+                isClickable = true
+                setOnTouchListener { v, ev ->
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN ->
+                            v.animate().scaleX(0.94f).scaleY(0.94f).alpha(0.85f).setDuration(120).setInterpolator(EASE).start()
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                            v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320).setInterpolator(EASE).start()
+                    }
+                    false
+                }
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    svc.closeAll(first = this@Pin)
+                }
+            }
+            val cancel = button(R.drawable.ic_close, g.ink) { closeMenu() }
+            val box = LinearLayout(svc).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(p, p, p, p)
+                addView(cancel, LinearLayout.LayoutParams(h, h))
+                addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, h).apply {
+                    marginStart = svc.dp(4f).roundToInt()
+                })
+            }
+            box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            // Grow the panel if the confirmation needs more room, keeping it centred.
+            val need = box.measuredWidth
+            if (need > mlp.width) {
+                val s = svc.screenSize()
+                val m = svc.dp(10f).roundToInt()
+                mlp.x = (mlp.x - (need - mlp.width) / 2).coerceIn(m, max(m, s.x - need - m))
+                mlp.width = need
+                try {
+                    svc.wm.updateViewLayout(root, mlp)
+                } catch (_: Exception) {
+                }
+            }
+            root.addView(box, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+            ))
+            val d = svc.dur(1)
+            row.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(140 * d).setInterpolator(STANDARD)
+                .withEndAction { row.visibility = View.INVISIBLE }.start()
+            box.alpha = 0f
+            box.scaleX = 0.9f
+            box.scaleY = 0.9f
+            box.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(60 * d).setDuration(300 * d)
+                .setInterpolator(EASE).start()
+            return true
         }
 
         /** Places the panel next to the snip; [shot] is the screen right before (null: no blur). */
