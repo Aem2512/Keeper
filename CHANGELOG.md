@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+- Holding a snip now feels like the original 3D Touch: it sinks fast, swells slowly while you hold, then gets a quick springy lift as the menu blooms out of it, fast and out of a blur.
+- The menu's blur snapshot is taken during the hold, so the menu opens without waiting.
+
 ## 0.3.1
 - Fixed: the long-press menu's glass panel stretched down the whole screen.
 - New Advanced page: Back Up Settings, Import Backup, and Reset App Settings (asks first).

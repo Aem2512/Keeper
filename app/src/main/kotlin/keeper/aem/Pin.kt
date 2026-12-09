@@ -245,6 +245,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         view.animate().cancel()
         knob?.animate()?.cancel()
         endReveal()
+        cancelPress()
         if (hide) {
             view.visibility = View.INVISIBLE
             knob?.visibility = View.INVISIBLE
@@ -272,6 +273,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         svc.removePin(this)
         if (!attached) return
         endReveal()
+        cancelPress()
         view.animate().cancel()
         view.animate().alpha(0f).scaleX(0.88f).scaleY(0.88f).setDuration(svc.dur(220))
             .setInterpolator(STANDARD).withEndAction { detach() }.start()
@@ -281,6 +283,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     fun detach() {
         stopMotion()
         endReveal()
+        cancelPress()
+        dropShot()
         menu?.removeNow()
         menu = null
         knob?.let { svc.wm.removeQuietly(it) }
@@ -429,10 +433,120 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             return
         }
         menu = m
-        svc.snapshot { shot -> m.show(shot) }
+        val ready = shotReady
+        when {
+            ready != null -> {
+                shotReady = null
+                m.show(ready)
+            }
+            shotPending -> waitingMenu = m
+            else -> svc.snapshot { shot -> m.show(shot) }
+        }
+    }
+
+    // ---- hold to open the menu, after the original 3D Touch ----
+    //
+    // Measured from a screen recording of iOS 3D Touch: the image sinks about 2% as the finger
+    // presses, swells slowly past its size while held, then blooms fast and settles with a hair
+    // of overshoot. Here: the snip sinks fast, swells slowly until the long-press fires, then gets
+    // a quick springy lift while the menu blooms out of it.
+
+    private var pressAnim: ValueAnimator? = null
+    private var pressSpringX: SpringAnimation? = null
+    private var pressSpringY: SpringAnimation? = null
+    private val slowSwell = android.view.animation.PathInterpolator(0.35f, 0f, 0.65f, 1f)
+
+    /** The blur snapshot for the menu, taken during the hold so the menu never waits. */
+    private var shotReady: Bitmap? = null
+    private var shotPending = false
+    private var waitingMenu: PinMenu? = null
+    private var holding = false
+
+    private fun cancelPress() {
+        pressAnim?.cancel()
+        pressAnim = null
+        pressSpringX?.cancel()
+        pressSpringY?.cancel()
+    }
+
+    /** Finger down: sink fast, then swell slowly while it is held. */
+    private fun pressDown(holdMs: Long) {
+        holding = true
+        if (!svc.animOn()) return
+        endReveal()
+        cancelPress()
+        val from = view.scaleX
+        val sink = 0.955f
+        val swell = 1.02f
+        val sinkPart = (110f / holdMs).coerceIn(0.1f, 0.6f)
+        pressAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = holdMs
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                val sc = if (t < sinkPart) {
+                    from + (sink - from) * EASE.getInterpolation(t / sinkPart)
+                } else {
+                    sink + (swell - sink) * slowSwell.getInterpolation((t - sinkPart) / (1f - sinkPart))
+                }
+                view.scaleX = sc
+                view.scaleY = sc
+            }
+            start()
+        }
+    }
+
+    /** Springs the snip's scale to 1, optionally with a push ([velocity], scale per second). */
+    private fun springHome(velocity: Float, stiffness: Float, damping: Float) {
+        cancelPress()
+        if (!svc.animOn()) {
+            view.scaleX = 1f
+            view.scaleY = 1f
+            return
+        }
+        fun spring(prop: DynamicAnimation.ViewProperty) = SpringAnimation(view, prop).apply {
+            spring = SpringForce(1f).setStiffness(stiffness).setDampingRatio(damping)
+            setStartVelocity(velocity)
+            start()
+        }
+        pressSpringX = spring(DynamicAnimation.SCALE_X)
+        pressSpringY = spring(DynamicAnimation.SCALE_Y)
+    }
+
+    /** Let go, moved or pinched before the menu: back to normal with a small bounce. */
+    private fun pressRelease() {
+        holding = false
+        if (waitingMenu == null) dropShot()
+        if (pressAnim != null || view.scaleX != 1f) springHome(0f, 600f, 0.55f)
+    }
+
+    /** The long-press fired: a quick lift, then it settles while the menu blooms. */
+    private fun pressPop() = springHome(1.6f, 420f, 0.5f)
+
+    private fun prefetchShot() {
+        if (shotPending || shotReady != null || menu != null) return
+        shotPending = true
+        svc.snapshot { b ->
+            shotPending = false
+            val m = waitingMenu
+            when {
+                m != null -> {
+                    waitingMenu = null
+                    m.show(b)
+                }
+                holding -> shotReady = b
+                else -> b?.recycle()
+            }
+        }
+    }
+
+    private fun dropShot() {
+        shotReady?.recycle()
+        shotReady = null
     }
 
     fun closeMenu() {
+        waitingMenu = null
         menu?.dismiss()
         menu = null
     }
@@ -660,7 +774,15 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         private val longPress = Runnable {
             longPressed = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            pressPop()
             openMenu()
+        }
+        private val preSnap = Runnable { prefetchShot() }
+
+        private fun stopHold() {
+            removeCallbacks(longPress)
+            removeCallbacks(preSnap)
+            pressRelease()
         }
 
         fun flash() {
@@ -728,10 +850,12 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                     longPressed = false
                     pinching = false
                     postDelayed(longPress, longPressMs)
+                    postDelayed(preSnap, max(0L, longPressMs - 180L))
+                    pressDown(longPressMs)
                 }
 
                 MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && !longPressed) {
-                    removeCallbacks(longPress)
+                    stopHold()
                     closeMenu()
                     val x0 = e.getRawX(0)
                     val y0 = e.getRawY(0)
@@ -761,7 +885,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                         val dy = e.rawY - downRawY
                         if (!moved && hypot(dx, dy) > slop) {
                             moved = true
-                            removeCallbacks(longPress)
+                            stopHold()
                             closeMenu()
                         }
                         if (moved) {
@@ -784,6 +908,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
 
                 MotionEvent.ACTION_UP -> {
                     removeCallbacks(longPress)
+                    removeCallbacks(preSnap)
+                    if (longPressed) holding = false else pressRelease()
                     if (!moved && !longPressed) {
                         val now = SystemClock.uptimeMillis()
                         if (now - lastTap < doubleTapMs) {
@@ -804,7 +930,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
-                    removeCallbacks(longPress)
+                    stopHold()
                     tracker?.recycle()
                     tracker = null
                     settle()
@@ -821,6 +947,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
      */
     private inner class PinMenu {
         private var gone = false
+        private val bloom = mutableListOf<DynamicAnimation<*>>()
         private var below = true
         private val g = Glass(svc)
         private val corner = svc.dp(26f)
@@ -961,19 +1088,39 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             val blurred = shot != null && setBlur(shot, s.x, s.y, mw, mh)
             tint.setBackgroundColor(if (blurred) g.tint else g.tintNoBlur)
 
-            root.pivotX = mw / 2f
+            // Blooms out of the snip: from the point nearest to it, fast, out of a blur, settling
+            // with a hair of overshoot (the 3D Touch peek's last phase).
+            root.pivotX = (px + iw / 2f - mlp.x).coerceIn(0f, mw.toFloat())
             root.pivotY = if (below) 0f else mh.toFloat()
             val fade = svc.animOn()
             root.alpha = if (fade) 0f else 1f
-            root.scaleX = if (fade) 0.86f else 1f
-            root.scaleY = if (fade) 0.86f else 1f
+            root.scaleX = if (fade) 0.5f else 1f
+            root.scaleY = if (fade) 0.5f else 1f
+            val maxBlur = svc.dp(12f)
+            if (fade) root.setRenderEffect(RenderEffect.createBlurEffect(maxBlur, maxBlur, Shader.TileMode.DECAL))
             try {
                 svc.wm.addView(root, mlp)
             } catch (_: Exception) {
                 gone = true
                 return
             }
-            if (fade) root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(360).setInterpolator(EASE).start()
+            if (!fade) return
+            root.animate().alpha(1f).setDuration(150).setInterpolator(EASE).start()
+            for (prop in listOf(DynamicAnimation.SCALE_X, DynamicAnimation.SCALE_Y)) {
+                bloom += SpringAnimation(root, prop).apply {
+                    spring = SpringForce(1f).setStiffness(600f).setDampingRatio(0.8f)
+                    start()
+                }
+            }
+            ValueAnimator.ofFloat(1f, 0f).apply {
+                duration = 240
+                interpolator = EASE
+                addUpdateListener {
+                    val r = maxBlur * (it.animatedValue as Float)
+                    root.setRenderEffect(if (r < 0.5f) null else RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL))
+                }
+                start()
+            }
         }
 
         /** Cuts the part of [shot] behind the panel, shrinks it and blurs it. */
@@ -1002,6 +1149,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         fun dismiss() {
             if (gone) return
             gone = true
+            bloom.forEach { it.cancel() }
             if (!root.isAttachedToWindow) return
             root.animate().cancel()
             root.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(svc.dur(160)).setInterpolator(STANDARD)
@@ -1010,6 +1158,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
 
         fun removeNow() {
             gone = true
+            bloom.forEach { it.cancel() }
             root.animate().cancel()
             svc.wm.removeQuietly(root)
         }
