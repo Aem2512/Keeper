@@ -2,7 +2,7 @@ package keeper.aem
 
 import android.content.Context
 
-/** Keeper's own release notes (CHANGELOG.md, copied into the app by the build), newest first. */
+/** Trace's own release notes (CHANGELOG.md, copied into the app by the build), newest first. */
 object Changelog {
     class Entry(val version: String, val notes: String)
 

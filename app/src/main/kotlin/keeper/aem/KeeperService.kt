@@ -46,7 +46,7 @@ class KeeperService : AccessibilityService() {
             if (enabled()) {
                 capture(delayMs = 150, fromShade = false)
             } else {
-                // Switched off: the shortcut opens Keeper so it can be switched back on.
+                // Switched off: the shortcut opens Trace so it can be switched back on.
                 try {
                     startActivity(Intent(this@KeeperService, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: Exception) {
@@ -316,7 +316,7 @@ class KeeperService : AccessibilityService() {
 
     fun copyText(text: String) {
         try {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Keeper", text))
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Trace", text))
         } catch (_: Exception) {
         }
     }

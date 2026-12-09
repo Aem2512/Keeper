@@ -291,7 +291,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             .setInterpolator(STANDARD).withEndAction { detach() }.start()
     }
 
-    /** Keeper switched off: fades out and removes its windows, keeping the saved snip. */
+    /** Trace switched off: fades out and removes its windows, keeping the saved snip. */
     fun retire() {
         if (closing) return
         closing = true
@@ -631,7 +631,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     /** Copies the image to the clipboard. [quiet]: no haptic or flash (Copy to Clipboard setting). */
     fun copyImage(quiet: Boolean = false) = withUri { uri ->
         val cm = svc.getSystemService(ClipboardManager::class.java)
-        cm.setPrimaryClip(ClipData.newUri(svc.contentResolver, "Keeper", uri))
+        cm.setPrimaryClip(ClipData.newUri(svc.contentResolver, "Trace", uri))
         if (!quiet) done()
     }
 
@@ -658,7 +658,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         done()
     }
 
-    /** Saves a copy to Pictures/Keeper. */
+    /** Saves a copy to Pictures/Trace. */
     private fun save() {
         val id = state.id
         svc.io.execute {
@@ -669,7 +669,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                 val values = ContentValues().apply {
                     put(MediaStore.Images.Media.DISPLAY_NAME, "Keeper_${System.currentTimeMillis()}.png")
                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Keeper")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Trace")
                     put(MediaStore.Images.Media.IS_PENDING, 1)
                 }
                 val uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)

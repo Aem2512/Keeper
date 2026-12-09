@@ -7,9 +7,9 @@ import android.graphics.BitmapFactory
 import android.graphics.RectF
 import java.io.File
 
-/** Keeper's settings. Every switch reads its default from [DEFAULTS]. */
+/** Trace's settings. Every switch reads its default from [DEFAULTS]. */
 object Prefs {
-    /** Keeper on or off (like Ambient's Enabled): off hides every snip and ignores every trigger. */
+    /** Trace on or off (like Ambient's Enabled): off hides every snip and ignores every trigger. */
     const val ENABLED = "enabled"
 
     /** The first-run Setup Guide was finished (or skipped). */

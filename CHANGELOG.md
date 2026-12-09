@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+- Keeper is now called Trace. Everything else stays: your settings, snips and History, and updates install over the old app.
+- Saved snips now go to Pictures/Trace.
+- Trace is open source under GPL-3.0.
+
 ## 0.3.9
 - Fixed: after you moved the selected area, the blur behind the crop screen's X and pin buttons turned into a plain tint.
 

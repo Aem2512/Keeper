@@ -61,7 +61,7 @@ internal fun Context.dur(ms: Long): Long = if (Prefs.on(this, Prefs.ANIM)) ms el
 
 internal fun Context.animOn(): Boolean = Prefs.on(this, Prefs.ANIM)
 
-/** ColorOS glass colours for Keeper's floating buttons, following the phone's light or dark mode. */
+/** ColorOS glass colours for Trace's floating buttons, following the phone's light or dark mode. */
 internal class Glass(c: Context) {
     val night = (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
         android.content.res.Configuration.UI_MODE_NIGHT_YES

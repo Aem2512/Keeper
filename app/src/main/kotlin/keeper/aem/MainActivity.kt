@@ -359,7 +359,7 @@ private fun open(ctx: Context, i: Intent) {
     }
 }
 
-/** Keeper's own accessibility page (where its shortcut switch is), or the accessibility list. */
+/** Trace's own accessibility page (where its shortcut switch is), or the accessibility list. */
 private fun openShortcutSettings(ctx: Context) {
     val comp = ComponentName(ctx, KeeperService::class.java).flattenToString()
     try {
@@ -388,7 +388,7 @@ private fun a11yOn(ctx: Context): Boolean {
     return enabled.split(':').any { it.equals(me.flattenToString(), true) || it.equals(me.flattenToShortString(), true) }
 }
 
-/** Android is not restricting Keeper in the background (battery optimization off). */
+/** Android is not restricting Trace in the background (battery optimization off). */
 private fun batteryFree(ctx: Context): Boolean = try {
     ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
 } catch (_: Exception) {
@@ -409,26 +409,26 @@ private fun askBattery(ctx: Context) {
 private val BRAND_STEPS = listOf(
     "ColorOS, OxygenOS, realme UI" to
         "• App Info › Battery usage: turn on Allow background activity and Allow auto launch.\n" +
-        "• Phone Manager may flag Keeper because it uses Accessibility: trust or allow it.\n" +
-        "• Recent apps: pull Keeper's card down (or tap ⋮) and Lock it.",
+        "• Phone Manager may flag Trace because it uses Accessibility: trust or allow it.\n" +
+        "• Recent apps: pull Trace's card down (or tap ⋮) and Lock it.",
     "Samsung One UI" to
         "• App Info › Battery: Unrestricted.\n" +
-        "• Settings › Battery › Background usage limits: add Keeper to Never sleeping apps, and make sure it is not in Sleeping or Deep sleeping apps.\n" +
-        "• Recent apps: tap Keeper's icon › Keep open.",
+        "• Settings › Battery › Background usage limits: add Trace to Never sleeping apps, and make sure it is not in Sleeping or Deep sleeping apps.\n" +
+        "• Recent apps: tap Trace's icon › Keep open.",
     "Pixel and stock Android (Motorola, Nothing...)" to
         "• App Info › App battery usage: Unrestricted (Allow background usage on).\n" +
         "• Nothing else is needed.",
     "Xiaomi HyperOS, MIUI, POCO" to
         "• App Info › Battery saver: No restrictions.\n" +
         "• App Info › Autostart: on.\n" +
-        "• Recent apps: long-press Keeper's card and tap the lock.",
+        "• Recent apps: long-press Trace's card and tap the lock.",
     "vivo OriginOS, Funtouch, iQOO" to
-        "• Settings › Battery › Background power consumption management › Keeper: Allow.\n" +
-        "• i Manager › App manager › Auto-start manager: Keeper on.\n" +
-        "• Recent apps: pull Keeper's card down to lock it.",
+        "• Settings › Battery › Background power consumption management › Trace: Allow.\n" +
+        "• i Manager › App manager › Auto-start manager: Trace on.\n" +
+        "• Recent apps: pull Trace's card down to lock it.",
     "HONOR, Huawei" to
-        "• Settings › Battery › App launch › Keeper: switch to Manage manually and turn on Auto-launch, Secondary launch and Run in background.\n" +
-        "• Recent apps: pull Keeper's card down to lock it.",
+        "• Settings › Battery › App launch › Trace: switch to Manage manually and turn on Auto-launch, Secondary launch and Run in background.\n" +
+        "• Recent apps: pull Trace's card down to lock it.",
 )
 
 /** Which entry of [BRAND_STEPS] fits this phone. */
@@ -472,7 +472,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
         if (svc != null && svc.enabled()) svc.pins.size else PinStore(ctx).loadStates().size
     }
 
-    Page(title = "Keeper", immersive = true) {
+    Page(title = "Trace", immersive = true) {
         StretchList {
             if (!a11y) item { Warning { openShortcutSettings(ctx) } }
             if (!a11y || !battery) {
@@ -482,7 +482,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         val n = 4
                         ArrowPreference(
                             title = "Accessibility",
-                            summary = "Lets Keeper take the screenshot and keep snips on top of everything. It reads nothing on your screen.",
+                            summary = "Lets Trace take the screenshot and keep snips on top of everything. It reads nothing on your screen.",
                             startAction = tile(COUIIcons.SettingsIcon, 0xFF8E8E93),
                             statusText = if (a11y) "On" else "Set up",
                             cardListPosition = cardListPositionOf(0, n),
@@ -497,7 +497,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         )
                         ArrowPreference(
                             title = "Battery: Unrestricted",
-                            summary = "So Android does not stop Keeper in the background.",
+                            summary = "So Android does not stop Trace in the background.",
                             startAction = tile(COUIIcons.Timer, 0xFF34C759),
                             statusText = if (battery) "On" else "Allow",
                             cardListPosition = cardListPositionOf(2, n),
@@ -546,7 +546,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                         checked = listed,
                         onCheckedChange = { listed = it; SnipActivity.listed(ctx, it) },
                         title = "Snip in App List",
-                        summary = "Adds a Keeper Snip app, so the side key, Quick Tap or automation apps can start a snip.",
+                        summary = "Adds a Trace Snip app, so the side key, Quick Tap or automation apps can start a snip.",
                         startAction = tile(COUIIcons.Home, 0xFF5856D6),
                         cardListPosition = cardListPositionOf(i++, n),
                     )
@@ -714,7 +714,7 @@ private fun addTile(ctx: Context) {
     }
 }
 
-/** A red notice at the top while Keeper's accessibility service is off. */
+/** A red notice at the top while Trace's accessibility service is off. */
 @Composable
 private fun Warning(onFix: () -> Unit) {
     val red = Color(0xFFE5483B)
@@ -730,7 +730,7 @@ private fun Warning(onFix: () -> Unit) {
     ) {
         Box(Modifier.padding(start = 14.dp).size(width = 4.dp, height = 44.dp).background(red, RoundedCornerShape(2.dp)))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 14.dp)) {
-            Text(text = "Keeper can't snip right now", color = red, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(text = "Trace can't snip right now", color = red, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Text(text = "Its accessibility service is off. Phone Manager may have switched it off. Tap to fix.", fontSize = 13.sp)
         }
     }
@@ -739,7 +739,7 @@ private fun Warning(onFix: () -> Unit) {
 // ---------------------------------------------------------------- hero
 
 /**
- * The main page's list, led by a wide card with Keeper's pin. Pulling down past the top stretches
+ * The main page's list, led by a wide card with Trace's pin. Pulling down past the top stretches
  * the card (with resistance) and the pin grows; letting go springs it back, like ColorOS.
  */
 @Composable
@@ -786,7 +786,7 @@ private fun StretchList(content: LazyListScope.() -> Unit) {
     }
 }
 
-/** A minimal landscape card with Keeper's pin and a soft accent glow. */
+/** A minimal landscape card with Trace's pin and a soft accent glow. */
 @Composable
 private fun Hero(pull: Float) {
     val ctx = LocalContext.current
@@ -837,7 +837,7 @@ private fun GuidePage(tick: Int, done: () -> Unit, shortcuts: () -> Unit) {
     val brand = remember { myBrand() }
     val appInfo = { open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)) }
     fun st(ok: Boolean) = if (ok) "On" else "Set up"
-    Page(title = "Set Up Keeper", immersive = true) {
+    Page(title = "Set Up Trace", immersive = true) {
         PageList {
             item { SectionHeader("1  Permissions") }
             item {
@@ -851,7 +851,7 @@ private fun GuidePage(tick: Int, done: () -> Unit, shortcuts: () -> Unit) {
                     )
                     ArrowPreference(
                         title = "Accessibility",
-                        summary = "Lets Keeper take the screenshot when you start a snip and keep snips on top of everything. It reads nothing on your screen.",
+                        summary = "Lets Trace take the screenshot when you start a snip and keep snips on top of everything. It reads nothing on your screen.",
                         startAction = tile(COUIIcons.SettingsIcon, 0xFF0A84FF),
                         statusText = st(a11y),
                         cardListPosition = cardListPositionOf(1, 2),
@@ -859,13 +859,13 @@ private fun GuidePage(tick: Int, done: () -> Unit, shortcuts: () -> Unit) {
                     )
                 }
             }
-            item { SectionHeader("2  Keep Keeper running") }
+            item { SectionHeader("2  Keep Trace running") }
             item {
                 GroupCard {
                     val n = if (brand == 0) 3 else 2
                     ArrowPreference(
                         title = "Battery: Unrestricted",
-                        summary = "Android asks whether Keeper may always run in the background. Allow it, so snips stay and shortcuts answer at once.",
+                        summary = "Android asks whether Trace may always run in the background. Allow it, so snips stay and shortcuts answer at once.",
                         startAction = tile(COUIIcons.Timer, 0xFF34C759),
                         statusText = if (battery) "On" else "Allow",
                         cardListPosition = cardListPositionOf(0, n),
@@ -881,7 +881,7 @@ private fun GuidePage(tick: Int, done: () -> Unit, shortcuts: () -> Unit) {
                     if (brand == 0) {
                         ArrowPreference(
                             title = "Phone Manager",
-                            summary = "If it warns about Keeper or switches it off, trust or allow it, then turn Keeper back on in Accessibility.",
+                            summary = "If it warns about Trace or switches it off, trust or allow it, then turn Trace back on in Accessibility.",
                             startAction = tile(COUIIcons.Ok, 0xFF34C759),
                             cardListPosition = cardListPositionOf(2, n),
                             onClick = { openPhoneManager(ctx) },
@@ -917,7 +917,7 @@ private fun GuidePage(tick: Int, done: () -> Unit, shortcuts: () -> Unit) {
                 GroupCard {
                     ArrowPreference(
                         title = "Done",
-                        summary = if (a11y) "Keeper is ready." else "You can come back here from Settings any time.",
+                        summary = if (a11y) "Trace is ready." else "You can come back here from Settings any time.",
                         startAction = tile(COUIIcons.Ok, 0xFF34C759),
                         cardListPosition = cardListPositionOf(0, 1),
                         onClick = done,
@@ -945,8 +945,8 @@ private fun ShortcutPage(back: () -> Unit) {
             item {
                 GroupCard {
                     ArrowPreference(
-                        title = "Open Keeper's Shortcut Settings",
-                        summary = "Turn on the Keeper shortcut and pick how it starts. Every choice starts a snip.",
+                        title = "Open Trace's Shortcut Settings",
+                        summary = "Turn on the Trace shortcut and pick how it starts. Every choice starts a snip.",
                         startAction = tile(COUIIcons.SettingsIcon, 0xFF0A84FF),
                         cardListPosition = cardListPositionOf(0, 2),
                         onClick = { openShortcutSettings(ctx) },
@@ -959,7 +959,7 @@ private fun ShortcutPage(back: () -> Unit) {
                             onClick = { addTile(ctx) },
                         )
                     } else {
-                        ArrowPreference(title = "Quick Settings Tile", summary = "Edit your Quick Settings and drag the Keeper tile in.",
+                        ArrowPreference(title = "Quick Settings Tile", summary = "Edit your Quick Settings and drag the Trace tile in.",
                             startAction = tile(COUIIcons.Add, 0xFF34C759), cardListPosition = cardListPositionOf(1, 2))
                     }
                 }
@@ -970,39 +970,39 @@ private fun ShortcutPage(back: () -> Unit) {
                     "• Accessibility button: a floating button, or a button in the navigation bar with 3-button navigation.\n" +
                         "• Swipe up with 2 fingers from the bottom (3 fingers when TalkBack is on). Needs gesture navigation.\n" +
                         "• Hold both volume keys for about 3 seconds. Android asks once to confirm the first time.\n" +
-                        "• Long-press the Keeper icon and tap Snip, or drag Snip to your home screen."
+                        "• Long-press the Trace icon and tap Snip, or drag Snip to your home screen."
                 )
             }
             item { SectionHeader("ColorOS, OxygenOS, realme UI") }
             item {
                 Note(
-                    "Settings › Accessibility & convenience › Accessibility › Keeper › Keeper shortcut. " +
+                    "Settings › Accessibility & convenience › Accessibility › Trace › Trace shortcut. " +
                         "Choose the accessibility button, swipe up with 2 fingers, or hold volume keys."
                 )
             }
             item { SectionHeader("Samsung One UI") }
             item {
                 Note(
-                    "Settings › Accessibility › Installed apps › Keeper › Keeper shortcut. " +
+                    "Settings › Accessibility › Installed apps › Trace › Trace shortcut. " +
                         "Choose the accessibility button, swipe up with 2 fingers, side and volume up keys, or volume up and down keys.\n\n" +
-                        "Side key: keep Snip in App List on, then Settings › Advanced features › Side button › Double press › Open app › Keeper Snip."
+                        "Side key: keep Snip in App List on, then Settings › Advanced features › Side button › Double press › Open app › Trace Snip."
                 )
             }
             item { SectionHeader("Pixel and stock Android") }
             item {
                 Note(
-                    "Settings › Accessibility › Keeper › Keeper shortcut.\n\n" +
-                        "Back tap: keep Snip in App List on, then Settings › System › Gestures › Quick Tap › Open app › Keeper Snip."
+                    "Settings › Accessibility › Trace › Trace shortcut.\n\n" +
+                        "Back tap: keep Snip in App List on, then Settings › System › Gestures › Quick Tap › Open app › Trace Snip."
                 )
             }
             item { SectionHeader("Xiaomi HyperOS, MIUI") }
             item {
-                Note("Settings › Additional settings › Accessibility › Downloaded apps › Keeper › Keeper shortcut.")
+                Note("Settings › Additional settings › Accessibility › Downloaded apps › Trace › Trace shortcut.")
             }
             item { SectionHeader("Anything else") }
             item {
                 Note(
-                    "Any feature that can open an app can start a snip: keep Snip in App List on and pick Keeper Snip " +
+                    "Any feature that can open an app can start a snip: keep Snip in App List on and pick Trace Snip " +
                         "(Good Lock RegiStar back tap, Tasker, Shortcuts apps...). Menu names change a little between versions."
                 )
             }
@@ -1059,7 +1059,7 @@ private fun AdvancedPage(back: () -> Unit, versions: () -> Unit, guide: () -> Un
     if (askGuide) {
         Confirm(
             "Show the Setup Guide?",
-            "Keeper opens the way a new user first sees it. Your settings and snips stay.",
+            "Trace opens the way a new user first sees it. Your settings and snips stay.",
             "Show Setup Guide",
             onConfirm = {
                 Prefs.set(ctx, Prefs.GUIDE_DONE, false)
@@ -1074,7 +1074,7 @@ private fun AdvancedPage(back: () -> Unit, versions: () -> Unit, guide: () -> Un
     ) { uri -> if (uri != null) backupState = if (Backup.write(ctx, uri)) "Saved" else "Failed" }
     val importL = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) importState = if (Backup.read(ctx, uri)) "Imported" else "Not a Keeper backup" }
+    ) { uri -> if (uri != null) importState = if (Backup.read(ctx, uri)) "Imported" else "Not a Trace backup" }
     if (askReset) {
         Confirm(
             "Reset App Settings?",
@@ -1097,7 +1097,7 @@ private fun AdvancedPage(back: () -> Unit, versions: () -> Unit, guide: () -> Un
                         summary = "Save every setting to a file",
                         statusText = backupState,
                         cardListPosition = cardListPositionOf(0, 3),
-                        onClick = { exportL.launch("keeper-settings.json") },
+                        onClick = { exportL.launch("trace-settings.json") },
                     )
                     ArrowPreference(
                         title = "Import Backup",
@@ -1120,14 +1120,14 @@ private fun AdvancedPage(back: () -> Unit, versions: () -> Unit, guide: () -> Un
                     ArrowPreference(
                         title = "Show Setup Guide",
                         startAction = tile(COUIIcons.Help, 0xFF30B0C7),
-                        summary = "See Keeper the way a new user does",
+                        summary = "See Trace the way a new user does",
                         cardListPosition = cardListPositionOf(0, 2),
                         onClick = { askGuide = true },
                     )
                     ArrowPreference(
                         title = "Version History",
                         startAction = tile(COUIIcons.Notes, 0xFFFF9F0A),
-                        summary = "Every Keeper version and what it changed",
+                        summary = "Every Trace version and what it changed",
                         statusText = remember { Updater.current(ctx) },
                         cardListPosition = cardListPositionOf(1, 2),
                         onClick = versions,
@@ -1151,7 +1151,7 @@ private fun DelayPage(back: () -> Unit) {
                     Prefs.DELAYS.forEachIndexed { i, ms ->
                         RadioButtonPreference(
                             title = delayName(ms),
-                            summary = if (i == 0) "Keeper still waits for the Quick Settings panel to close" else null,
+                            summary = if (i == 0) "Trace still waits for the Quick Settings panel to close" else null,
                             selected = ms == cur,
                             onClick = { cur = ms; Prefs.delay(ctx, ms) },
                             cardListPosition = cardListPositionOf(i, Prefs.DELAYS.size),
@@ -1439,7 +1439,7 @@ private fun UpdatesPage(back: () -> Unit, tick: Int) {
                     ArrowPreference(
                         title = if (available) "Download and Install $latest" else "Download and Install",
                         startAction = tile(COUIIcons.Download, 0xFF30B0C7),
-                        summary = if (available) "Downloads inside Keeper, checks it is signed with Keeper's key, then Android asks you to confirm." else "No update to install.",
+                        summary = if (available) "Downloads inside Trace, checks it is signed with Trace's key, then Android asks you to confirm." else "No update to install.",
                         statusText = progress,
                         enabled = available && !busy,
                         cardListPosition = cardListPositionOf(1, 2),

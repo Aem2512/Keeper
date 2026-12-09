@@ -523,7 +523,7 @@ class CropOverlay(
                         animatePress(true)
                         return true
                     }
-                    // Holding still dismisses Keeper.
+                    // Holding still dismisses Trace.
                     postDelayed(longPress, longPressMs)
                     if (s == null) {
                         mode = CREATE
