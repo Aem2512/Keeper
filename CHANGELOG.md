@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.3
+- The logo in the card at the top of Settings is twice as big.
+
 ## 0.4.2
 - Themed icon: the folded corner now has its own darker tone, between the background and the card, so the fold stands out.
 
