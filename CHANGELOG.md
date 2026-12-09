@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+- New app icon: a glossy teal tile with its corner peeling up, with a ColorOS themed version. The card at the top of Settings shows it too.
+- Credits at the bottom of Settings: who made Trace, a link to the source on GitHub, and what it is built with.
+
 ## 0.4.0
 - Keeper is now called Trace. Everything else stays: your settings, snips and History, and updates install over the old app.
 - Saved snips now go to Pictures/Trace.

@@ -697,6 +697,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                     )
                 }
             }
+            item { Credits() }
         }
     }
 }
@@ -818,10 +819,9 @@ private fun Hero(pull: Float) {
         }
         val z = 1f + pull / 650f   // the pin grows as you pull
         androidx.compose.foundation.Image(
-            painter = painterResource(R.drawable.ic_pin),
+            painter = painterResource(R.drawable.ic_launcher_fg),
             contentDescription = null,
-            modifier = Modifier.size(62.dp * z * (1f + 0.02f * breath)),
-            colorFilter = ColorFilter.tint(Color.White),
+            modifier = Modifier.size(150.dp * z * (1f + 0.02f * breath)),
         )
     }
 }
@@ -1488,5 +1488,56 @@ private fun UpdatesPage(back: () -> Unit, tick: Int) {
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- credits
+
+/** A small, quiet thank-you at the bottom of Settings: who made it, the source, and what it is built with. */
+@Composable
+private fun Credits() {
+    val ctx = LocalContext.current
+    val version = remember { Updater.current(ctx) }
+    val dim = COUITheme.colorScheme.onSurfaceSecondary
+    val link = remember { try { Color(ctx.getColor(android.R.color.system_accent1_400)) } catch (_: Throwable) { Color(0xFF0A84FF) } }
+    fun web(url: String) {
+        try {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+        }
+    }
+    androidx.compose.foundation.layout.Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 28.dp),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+    ) {
+        androidx.compose.foundation.layout.Row(
+            Modifier
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .clickable { web("https://github.com/Aem2512") }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(R.drawable.ic_github),
+                contentDescription = "GitHub",
+                modifier = Modifier.size(20.dp),
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(COUITheme.colorScheme.onSurface),
+            )
+            Text(text = "Made by Emre", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+            Text(text = "@Aem2512", fontSize = 15.sp, color = dim)
+        }
+        Text(text = "Trace $version · free and open source (GPL-3.0)", fontSize = 12.sp, color = dim)
+        Text(
+            text = "View the source on GitHub",
+            fontSize = 13.sp,
+            color = link,
+            modifier = Modifier
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .clickable { web("https://github.com/Aem2512/Trace") }
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+        Text(text = "Built with COUI17 by TIANLI0 and ZXing", fontSize = 12.sp, color = dim)
     }
 }
