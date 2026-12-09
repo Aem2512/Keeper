@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.2
+- Themed icon: the folded corner now has its own darker tone, between the background and the card, so the fold stands out.
+
 ## 0.4.1
 - New app icon: a glossy teal tile with its corner peeling up, with a ColorOS themed version. The card at the top of Settings shows it too.
 - Credits at the bottom of Settings: who made Trace, a link to the source on GitHub, and what it is built with.
