@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.8
+- Cropping Guidelines are now off by default.
+- Cleaner Settings: no description under Enabled and Shortcut Guide.
+
 ## 0.3.7
 - New Setup Guide on first launch: permissions, keeping Keeper running in the background (Android's battery exemption plus the exact steps for your phone: ColorOS, OxygenOS, realme UI, Samsung One UI, Pixel, Xiaomi, vivo, HONOR and Huawei), then picking a shortcut.
 - Settings shows a Setup card with a Battery: Unrestricted step whenever Keeper is still restricted.

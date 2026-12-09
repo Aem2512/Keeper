@@ -518,7 +518,6 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                 GroupCard {
                     PrefSwitch(
                         "Enabled", Prefs.ENABLED, cardListPositionOf(0, 1),
-                        summary = "Off: snips on screen go away (they come back when you switch on) and every shortcut opens Keeper instead.",
                         icon = tile(COUIIcons.Ok, 0xFF34C759),
                     ) { closed++ }
                 }
@@ -531,7 +530,6 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                     var i = 0
                     ArrowPreference(
                         title = "Shortcut Guide",
-                        summary = "Accessibility button, 2-finger swipe, volume keys, side key and more, for your phone",
                         startAction = tile(COUIIcons.Help, 0xFF0A84FF),
                         cardListPosition = cardListPositionOf(i++, n),
                         onClick = { go(Screen.Shortcut) },

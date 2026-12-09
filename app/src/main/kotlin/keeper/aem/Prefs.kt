@@ -56,7 +56,7 @@ object Prefs {
     private val DEFAULTS = mapOf(
         ENABLED to true,
         ANIM to true,
-        GRID to true,
+        GRID to false,
         ROUND to true,
         SHADOW to true,
         KEEP_OLD to true,
