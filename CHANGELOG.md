@@ -5,6 +5,9 @@
 
 
 
+
+## 0.4.9
+- Sliders tick under your finger again: they now use the vibration motor directly, so it works on every phone.
 ## 0.4.8
 - Check Now: the limit is 3 GitHub checks in 3 minutes (was 30).
 ## 0.4.7

@@ -343,12 +343,32 @@ private fun Note(text: String) {
 }
 
 /** A light tick for each slider step. */
+/**
+ * One light tick per slider step. It drives the vibration motor directly: a crisp composed tick on
+ * phones with good haptics, then the standard tick, then a very short pulse on simple motors. View
+ * haptics are not used: phone makers often switch them off or map them to nothing.
+ */
 private fun tick(ctx: Context) {
-    val v = (ctx as? android.app.Activity)?.window?.decorView ?: return
-    v.performHapticFeedback(
-        if (Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-        else android.view.HapticFeedbackConstants.CLOCK_TICK,
-    )
+    try {
+        val vib = ctx.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator ?: return
+        if (!vib.hasVibrator()) return
+        val e = when {
+            vib.areAllPrimitivesSupported(android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK) ->
+                android.os.VibrationEffect.startComposition().addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 1f).compose()
+            vib.areAllPrimitivesSupported(android.os.VibrationEffect.Composition.PRIMITIVE_TICK) ->
+                android.os.VibrationEffect.startComposition().addPrimitive(android.os.VibrationEffect.Composition.PRIMITIVE_TICK, 0.6f).compose()
+            vib.areAllEffectsSupported(android.os.VibrationEffect.EFFECT_TICK) == android.os.Vibrator.VIBRATION_EFFECT_SUPPORT_YES ->
+                android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK)
+            vib.hasAmplitudeControl() -> android.os.VibrationEffect.createOneShot(6, 80)
+            else -> android.os.VibrationEffect.createOneShot(8, android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            vib.vibrate(e, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_TOUCH))
+        } else {
+            vib.vibrate(e, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build())
+        }
+    } catch (_: Throwable) {
+    }
 }
 
 private fun open(ctx: Context, i: Intent) {
