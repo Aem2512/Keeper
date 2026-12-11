@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -162,7 +163,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Guide, Main, Shortcut, Edge, Delay, Style, Buttons, History, Updates, Advanced, Versions }
+private enum class Screen { Guide, Main, Shortcut, Edge, Delay, Style, Buttons, History, Icons, Updates, Advanced, Versions }
 
 @Composable
 private fun SettingsApp(tick: Int, start: String?) {
@@ -225,6 +226,7 @@ private fun SettingsApp(tick: Int, start: String?) {
                         Screen.Delay -> DelayPage(back)
                         Screen.Style -> StylePage(back)
                         Screen.Buttons -> ButtonsPage(back)
+                        Screen.Icons -> IconsPage(back)
                         Screen.History -> HistoryPage(back)
                         Screen.Updates -> UpdatesPage(back, tick)
                     }
@@ -681,6 +683,17 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
             }
             item {
                 GroupCard {
+                    ArrowPreference(
+                        title = "App Icon",
+                        startAction = tile(COUIIcons.Theme, 0xFF30B0C7),
+                        statusText = remember { iconName(Prefs.icon(ctx)) },
+                        cardListPosition = cardListPositionOf(0, 1),
+                        onClick = { go(Screen.Icons) },
+                    )
+                }
+            }
+            item {
+                GroupCard {
                     val updateReady = remember(tick) { Updater.available(ctx) }
                     ArrowPreference(
                         title = "Updates",
@@ -819,11 +832,82 @@ private fun Hero(pull: Float) {
             )
         }
         val z = 1f + pull / 650f   // the pin grows as you pull
-        androidx.compose.foundation.Image(
-            painter = painterResource(R.drawable.ic_launcher_fg),
-            contentDescription = null,
-            modifier = Modifier.requiredSize(300.dp * z * (1f + 0.02f * breath)),
-        )
+        val k = remember { Prefs.icon(ctx) }
+        if (k == "peel") {
+            androidx.compose.foundation.Image(
+                painter = painterResource(R.drawable.ic_launcher_fg),
+                contentDescription = null,
+                modifier = Modifier.requiredSize(300.dp * z * (1f + 0.02f * breath)),
+            )
+        } else {
+            IconTilePreview(k, 128.dp * z * (1f + 0.02f * breath))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- app icon
+
+/** The launcher icons you can pick: Settings › App Icon. Each is an activity alias in the manifest. */
+private val ICONS = listOf("frost", "fog", "peel")
+
+private fun iconName(k: String) = when (k) {
+    "fog" -> "Fog"
+    "peel" -> "Peel"
+    else -> "Frost"
+}
+
+/** An icon as the launcher shows it: its two layers, cut to a squircle (the layers are 108 dp, the launcher shows 72). */
+@Composable
+private fun IconTilePreview(k: String, side: Dp) {
+    val bg = if (k == "peel") R.drawable.ic_launcher_bg else R.drawable.ic_dark_bg
+    val fg = when (k) {
+        "fog" -> R.mipmap.ic_t_fog_fg
+        "peel" -> R.drawable.ic_launcher_fg
+        else -> R.mipmap.ic_t_frost_fg
+    }
+    Box(Modifier.size(side).clip(SquircleShape(side * 0.28f)), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Image(painterResource(bg), contentDescription = null, modifier = Modifier.requiredSize(side * 1.5f))
+        androidx.compose.foundation.Image(painterResource(fg), contentDescription = null, modifier = Modifier.requiredSize(side * 1.5f))
+    }
+}
+
+private fun setIcon(ctx: Context, k: String) {
+    val pm = ctx.packageManager
+    fun comp(x: String) = ComponentName(ctx.packageName, "keeper.aem.Icon" + x.replaceFirstChar { it.uppercase() })
+    // Turn the new one on first, so there is never a moment with no launcher icon.
+    pm.setComponentEnabledSetting(comp(k), android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+    for (x in ICONS) {
+        if (x != k) pm.setComponentEnabledSetting(comp(x), android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+    }
+    Prefs.icon(ctx, k)
+}
+
+@Composable
+private fun IconsPage(back: () -> Unit) {
+    val ctx = LocalContext.current
+    var cur by remember { mutableStateOf(Prefs.icon(ctx)) }
+    Page(title = "App Icon", onBack = back, immersive = true) {
+        PageList {
+            item {
+                GroupCard {
+                    ICONS.forEachIndexed { i, k ->
+                        RadioButtonPreference(
+                            title = iconName(k),
+                            selected = cur == k,
+                            onClick = {
+                                if (cur != k) {
+                                    cur = k
+                                    setIcon(ctx, k)
+                                }
+                            },
+                            startAction = { IconTilePreview(k, 44.dp) },
+                            cardListPosition = cardListPositionOf(i, ICONS.size),
+                        )
+                    }
+                }
+            }
+            item { Note("ColorOS may take Trace off your home screen when the icon changes. Add it again from the app drawer.") }
+        }
     }
 }
 

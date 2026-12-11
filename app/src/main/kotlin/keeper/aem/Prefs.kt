@@ -14,6 +14,7 @@ object Prefs {
 
     /** The first-run Setup Guide was finished (or skipped). */
     const val GUIDE_DONE = "guideDone"
+    const val ICON = "appIcon"
     const val ANIM = "anim"
     const val GRID = "grid"
     const val ROUND = "round"
@@ -82,7 +83,7 @@ object Prefs {
     fun sp(c: Context): SharedPreferences = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     /** Keys that are not settings: never backed up, imported or reset. */
-    val NOT_SETTINGS = setOf("updLatest", "updNotes", "updUrl", "updChecked", "updNotified", "updAuto", LAST_AREA)
+    val NOT_SETTINGS = setOf("updLatest", "updNotes", "updUrl", "updChecked", "updNotified", "updAuto", LAST_AREA, ICON)
 
     /** Every setting back to its default (update info and the last crop area stay). */
     fun resetAll(c: Context) {
@@ -90,6 +91,9 @@ object Prefs {
         for (k in sp(c).all.keys) if (k !in NOT_SETTINGS) e.remove(k)
         e.apply()
     }
+
+    fun icon(c: Context): String = sp(c).getString(ICON, "frost") ?: "frost"
+    fun icon(c: Context, v: String) = sp(c).edit().putString(ICON, v).apply()
 
     fun on(c: Context, key: String) = sp(c).getBoolean(key, DEFAULTS[key] ?: false)
     fun set(c: Context, key: String, v: Boolean) = sp(c).edit().putBoolean(key, v).apply()
