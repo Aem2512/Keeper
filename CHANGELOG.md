@@ -6,6 +6,9 @@
 
 
 
+
+## 0.4.10
+- Fixed: the update check could say "Up to date" when a newer version was out. When GitHub's API refuses (its hourly limit), the check now asks the releases page instead, which has no such limit.
 ## 0.4.9
 - Sliders tick under your finger again: they now use the vibration motor directly, so it works on every phone.
 ## 0.4.8

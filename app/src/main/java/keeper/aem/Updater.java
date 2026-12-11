@@ -40,6 +40,7 @@ final class Updater {
     private Updater() {}
 
     private static final String API = "https://api.github.com/repos/Aem2512/Trace/releases/latest";
+    private static final String WEB = "https://github.com/Aem2512/Trace";
     private static final int JOB_ID = 4242;
 
     static final String[] KEYS = {"updLatest", "updNotes", "updUrl", "updChecked", "updTaps"};   // not settings: never backed up
@@ -75,7 +76,7 @@ final class Updater {
     /**
      * The Check Now button. GitHub answers about 60 checks an hour from one network, so after 3
      * taps within 3 minutes that found nothing new, the saved answer is shown again instead of
-     * asking GitHub; and if GitHub does not answer, a saved answer from the last hour is shown.
+     * asking GitHub. An old saved answer is never shown as "Up to date".
      */
     static String checkNow(Context c) {
         SharedPreferences sp = Prefs.sp(c);
@@ -92,8 +93,39 @@ final class Updater {
         if (recent >= 3 && last != null && !newer(last, current(c))) return last;
         sp.edit().putString("updTaps", keep.toString() + now).apply();
         String r = check(c);
-        if (r == null && last != null && now - checked(c) < 60 * 60_000L) return last;
         return r;
+    }
+
+    /**
+     * When GitHub's API says no (it answers about 60 checks an hour from one network), the public
+     * releases page still answers: /releases/latest redirects to /releases/tag/v(version). The APK
+     * name follows the release workflow (Trace-(version).apk); notes are kept only for the same version.
+     */
+    private static String checkPage(Context c) {
+        HttpsURLConnection con = null;
+        try {
+            con = (HttpsURLConnection) new URL(WEB + "/releases/latest").openConnection();
+            con.setInstanceFollowRedirects(false);
+            con.setConnectTimeout(15000);
+            con.setReadTimeout(15000);
+            con.setRequestProperty("User-Agent", "Trace-Updater");
+            String loc = con.getHeaderField("Location");
+            int i = loc == null ? -1 : loc.lastIndexOf("/tag/");
+            if (i < 0) return null;
+            String tag = Uri.decode(loc.substring(i + 5)).replaceFirst("^[vV]", "");
+            if (tag.isEmpty() || !tag.matches("[0-9][0-9A-Za-z.-]*")) return null;
+            SharedPreferences.Editor e = Prefs.sp(c).edit()
+                    .putString("updLatest", tag)
+                    .putLong("updChecked", System.currentTimeMillis())
+                    .putString("updUrl", WEB + "/releases/download/v" + tag + "/Trace-" + tag + ".apk");
+            if (!tag.equals(latest(c))) e.putString("updNotes", "");
+            e.apply();
+            return tag;
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (con != null) con.disconnect();
+        }
     }
 
     /** Asks GitHub for the latest release. Returns its version, or null when it could not check. */
@@ -105,7 +137,7 @@ final class Updater {
             con.setReadTimeout(15000);
             con.setRequestProperty("Accept", "application/vnd.github+json");
             con.setRequestProperty("User-Agent", "Trace-Updater");
-            if (con.getResponseCode() != 200) return null;
+            if (con.getResponseCode() != 200) return checkPage(c);   // the API refused (hourly limit): ask the page
             JSONObject j;
             try (InputStream in = con.getInputStream()) { j = new JSONObject(readAll(in, 1024 * 1024)); }
             String tag = j.getString("tag_name").replaceFirst("^[vV]", "");
