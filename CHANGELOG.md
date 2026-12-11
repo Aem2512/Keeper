@@ -1,6 +1,9 @@
 # Changelog
 
 
+
+## 0.4.5
+- The glow behind the icon in Settings is the icon's own colour instead of the phone's theme colour.
 ## 0.4.4
 - New icon, Frost: a teal-to-blue square with frosted crop lines. Pick another in Settings › App Icon: Fog (white lines that fade into mist) or the old Peel.
 - Your home screen icon may need adding again once after this update.
