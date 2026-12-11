@@ -854,7 +854,7 @@ private fun Hero(pull: Float) {
 // ---------------------------------------------------------------- app icon
 
 /** The launcher icons you can pick: Settings › App Icon. Each is an activity alias in the manifest. */
-private val ICONS = listOf("frost", "fog", "peel")
+private val ICONS = listOf("fog", "frost", "peel")
 
 private fun iconName(k: String) = when (k) {
     "fog" -> "Fog"

@@ -5,7 +5,7 @@
 
 
 ## 0.4.7
-- New Fog icon: the vertical line crosses over the horizontal one, white at the top and fading smoothly into frosted glass.
+- New Fog icon: the vertical line crosses over the horizontal one, white at the top and fading smoothly into frosted glass. It is now the default icon.
 ## 0.4.6
 - Check Now asks GitHub at most 3 times in 30 minutes while you are up to date; more taps show the last answer. If GitHub doesn't answer, a check from the last hour is shown instead of "Couldn't check".
 ## 0.4.5

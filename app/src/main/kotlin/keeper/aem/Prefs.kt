@@ -92,7 +92,7 @@ object Prefs {
         e.apply()
     }
 
-    fun icon(c: Context): String = sp(c).getString(ICON, "frost") ?: "frost"
+    fun icon(c: Context): String = sp(c).getString(ICON, "fog") ?: "fog"
     fun icon(c: Context, v: String) = sp(c).edit().putString(ICON, v).apply()
 
     fun on(c: Context, key: String) = sp(c).getBoolean(key, DEFAULTS[key] ?: false)
