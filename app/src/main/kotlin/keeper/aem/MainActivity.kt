@@ -840,7 +840,12 @@ private fun Hero(pull: Float) {
                 modifier = Modifier.requiredSize(300.dp * z * (1f + 0.02f * breath)),
             )
         } else {
-            IconTilePreview(k, 128.dp * z * (1f + 0.02f * breath))
+            // Just the artwork, without the icon's dark tile.
+            androidx.compose.foundation.Image(
+                painter = painterResource(if (k == "fog") R.drawable.hero_fog else R.drawable.hero_frost),
+                contentDescription = null,
+                modifier = Modifier.requiredSize(200.dp * z * (1f + 0.02f * breath)),
+            )
         }
     }
 }

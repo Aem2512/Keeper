@@ -4,6 +4,7 @@
 ## 0.4.4
 - New icon, Frost: a teal-to-blue square with frosted crop lines. Pick another in Settings › App Icon: Fog (white lines that fade into mist) or the old Peel.
 - Your home screen icon may need adding again once after this update.
+- The card at the top of Settings shows the icon without its dark tile.
 ## 0.4.3
 - The logo in the card at the top of Settings is twice as big.
 
