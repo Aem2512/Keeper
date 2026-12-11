@@ -4,6 +4,9 @@
 
 
 
+
+## 0.4.8
+- Check Now: the limit is 3 GitHub checks in 3 minutes (was 30).
 ## 0.4.7
 - New Fog icon: the vertical line crosses over the horizontal one, white at the top and fading smoothly into frosted glass. It is now the default icon.
 ## 0.4.6

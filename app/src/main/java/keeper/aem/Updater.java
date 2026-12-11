@@ -74,7 +74,7 @@ final class Updater {
 
     /**
      * The Check Now button. GitHub answers about 60 checks an hour from one network, so after 3
-     * taps within 30 minutes that found nothing new, the saved answer is shown again instead of
+     * taps within 3 minutes that found nothing new, the saved answer is shown again instead of
      * asking GitHub; and if GitHub does not answer, a saved answer from the last hour is shown.
      */
     static String checkNow(Context c) {
@@ -86,7 +86,7 @@ final class Updater {
         for (String t : sp.getString("updTaps", "").split(",")) {
             try {
                 long v = Long.parseLong(t);
-                if (now - v < 30 * 60_000L) { recent++; keep.append(v).append(','); }
+                if (now - v < 3 * 60_000L) { recent++; keep.append(v).append(','); }
             } catch (Exception ignored) {}
         }
         if (recent >= 3 && last != null && !newer(last, current(c))) return last;
