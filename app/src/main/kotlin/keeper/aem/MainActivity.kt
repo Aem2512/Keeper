@@ -1483,7 +1483,7 @@ private fun UpdatesPage(back: () -> Unit, tick: Int) {
         if (busy) return
         busy = true; status = "Checking…"
         scope.launch {
-            val r = withContext(Dispatchers.IO) { Updater.check(ctx) }
+            val r = withContext(Dispatchers.IO) { Updater.checkNow(ctx) }
             gen++
             status = when {
                 r == null -> "Couldn't check"

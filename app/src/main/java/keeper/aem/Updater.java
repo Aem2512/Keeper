@@ -42,7 +42,7 @@ final class Updater {
     private static final String API = "https://api.github.com/repos/Aem2512/Trace/releases/latest";
     private static final int JOB_ID = 4242;
 
-    static final String[] KEYS = {"updLatest", "updNotes", "updUrl", "updChecked"};   // not settings: never backed up
+    static final String[] KEYS = {"updLatest", "updNotes", "updUrl", "updChecked", "updTaps"};   // not settings: never backed up
 
     // ---------------------------------------------------------------- state
 
@@ -71,6 +71,30 @@ final class Updater {
     static boolean available(Context c) { return url(c) != null && newer(latest(c), current(c)); }
 
     // ---------------------------------------------------------------- check
+
+    /**
+     * The Check Now button. GitHub answers about 60 checks an hour from one network, so after 3
+     * taps within 30 minutes that found nothing new, the saved answer is shown again instead of
+     * asking GitHub; and if GitHub does not answer, a saved answer from the last hour is shown.
+     */
+    static String checkNow(Context c) {
+        SharedPreferences sp = Prefs.sp(c);
+        long now = System.currentTimeMillis();
+        String last = latest(c);
+        StringBuilder keep = new StringBuilder();
+        int recent = 0;
+        for (String t : sp.getString("updTaps", "").split(",")) {
+            try {
+                long v = Long.parseLong(t);
+                if (now - v < 30 * 60_000L) { recent++; keep.append(v).append(','); }
+            } catch (Exception ignored) {}
+        }
+        if (recent >= 3 && last != null && !newer(last, current(c))) return last;
+        sp.edit().putString("updTaps", keep.toString() + now).apply();
+        String r = check(c);
+        if (r == null && last != null && now - checked(c) < 60 * 60_000L) return last;
+        return r;
+    }
 
     /** Asks GitHub for the latest release. Returns its version, or null when it could not check. */
     static String check(Context c) {
