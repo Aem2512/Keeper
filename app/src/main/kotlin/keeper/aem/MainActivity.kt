@@ -649,7 +649,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                     val shown = remember(tick) { Prefs.BUTTONS.count { Prefs.on(ctx, it) } }
                     ArrowPreference(
                         title = "Menu Buttons",
-                        summary = "Choose what the long-press menu shows",
+                        summary = "Choose the drag targets and long-press menu buttons",
                         startAction = tile(COUIIcons.More, 0xFF0A84FF),
                         statusText = "$shown of ${Prefs.BUTTONS.size}",
                         cardListPosition = cardListPositionOf(0, n),
@@ -667,7 +667,7 @@ private fun MainPage(tick: Int, go: (Screen) -> Unit) {
                 GroupCard {
                     val n = 3
                     PrefSwitch("Read QR Codes", Prefs.QR, cardListPositionOf(0, n),
-                        summary = "Each snip is checked for a QR code, on the phone. Long-press the snip to open or copy it.",
+                        summary = "Each snip is checked for a QR code, on the phone. Drag the snip onto the link button to open or copy it.",
                         icon = tile(COUIIcons.Scan, 0xFF0A84FF)) { qrOn = it }
                     PrefSwitch("Open Links Automatically", Prefs.QR_OPEN, cardListPositionOf(1, n),
                         summary = "A QR link opens in your default browser right away.",
@@ -1363,7 +1363,9 @@ private fun ButtonsPage(back: () -> Unit) {
                         PrefSwitch(
                             title, key, cardListPositionOf(i, rows.size), icon = icon,
                             summary = when (key) {
-                                Prefs.BTN_QR -> "Only shows when the snip has a QR code"
+                                Prefs.BTN_QR -> "Drag target; only shows when the snip has a QR code"
+                                Prefs.BTN_SAVE -> "Drag target: drop the snip on it to save"
+                                Prefs.BTN_CLOSE -> "Drag target; hold the snip on it for Close All"
                                 Prefs.BTN_FIT -> "Back to the size it was snipped at"
                                 Prefs.BTN_LOCK -> "Touches pass through the snip; tap its lock to undo"
                                 else -> null
@@ -1373,7 +1375,7 @@ private fun ButtonsPage(back: () -> Unit) {
                 }
             }
             item {
-                Note("Long-press a snip to open its menu. Double-tap a snip still resets its size, and with every button off a long-press just buzzes.")
+                Note("Drag a snip to see Save, QR and Close at the bottom of the screen; drop it on one. The other buttons are in the long-press menu. Double-tap a snip still resets its size.")
             }
         }
     }

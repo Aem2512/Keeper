@@ -57,16 +57,24 @@ final class Updater {
         catch (Exception e) { return "0"; }
     }
 
-    /** Is version a newer than b ("1.0.10" > "1.0.9")? */
+    /** Is version a newer than b ("1.0.10" > "1.0.9", "1.1.0" > "1.1.0-beta")? */
     static boolean newer(String a, String b) {
         if (a == null || b == null) return false;
+        String[] x = a.split("-", 2), y = b.split("-", 2);
+        int core = compare(x[0], y[0]);
+        if (core != 0) return core > 0;
+        if (x.length != y.length) return x.length < y.length;   // the final release beats its betas
+        return x.length == 2 && compare(x[1], y[1]) > 0;
+    }
+
+    private static int compare(String a, String b) {
         String[] x = a.split("[^0-9]+"), y = b.split("[^0-9]+");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
             int p = i < x.length && !x[i].isEmpty() ? Integer.parseInt(x[i]) : 0;
             int q = i < y.length && !y[i].isEmpty() ? Integer.parseInt(y[i]) : 0;
-            if (p != q) return p > q;
+            if (p != q) return p > q ? 1 : -1;
         }
-        return false;
+        return 0;
     }
 
     static boolean available(Context c) { return url(c) != null && newer(latest(c), current(c)); }

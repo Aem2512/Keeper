@@ -32,9 +32,10 @@ Copy a verification code from one app and type it into another, keep a recipe on
 
 **Snips**
 - Drag to move (flick it and it glides), pinch to resize, double-tap to go back to the snipped size
-- Long-press for the menu: copy, save to gallery, share, original size, opacity, click-through and close
+- While dragging, drop the snip on Save, QR or Close at the bottom of the screen
+- Long-press for the menu: copy, share, original size, opacity and click-through
 - Click-through mode lets touches pass to the app underneath
-- Hold the red ✕ to close every snip at once
+- Keep the snip on the red ✕ for a moment to close every snip at once
 - Snips survive reboots, and you can pin them again from History
 
 **Feel**

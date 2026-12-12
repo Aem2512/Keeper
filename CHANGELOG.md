@@ -7,6 +7,10 @@
 
 
 
+## 0.5.0-beta
+- Beta. Drag a snip and Save, QR and Close rise at the bottom of the screen; drop the snip on one to use it. After Save or QR the snip returns to where it was.
+- Keep the snip on Close for a moment to close all snips.
+- The long-press menu now has Copy, Share, Original Size, Opacity and Click-Through.
 ## 0.4.10
 - Fixed: the update check could say "Up to date" when a newer version was out. When GitHub's API refuses (its hourly limit), the check now asks the releases page instead, which has no such limit.
 ## 0.4.9

@@ -50,8 +50,9 @@ import kotlin.math.roundToInt
 
 /**
  * A floating snip. Drag to move (it keeps gliding when flicked), pinch to resize, double-tap to go
- * back to the snipped size, long-press for the menu (QR link, copy, save, share, original size,
- * opacity, click-through, close). A click-through pin lets touches pass to the app below; its
+ * back to the snipped size, long-press for the menu (copy, share, original size, opacity,
+ * click-through). While it is dragged, Save, QR and Close wait at the bottom of the screen: drop
+ * the snip on one to use it (see [SnipDock]). A click-through pin lets touches pass to the app below; its
  * small lock button turns that off again.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
@@ -201,6 +202,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         if (!attached || closing) return
         stopMotion()
         closeMenu()
+        endDrag()
         val s = svc.screenSize()
         posX = state.cx * s.x - iw / 2f
         posY = state.cy * s.y - ih / 2f
@@ -245,6 +247,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     fun setHidden(hide: Boolean, fadeMs: Long = 0) {
         if (!attached || closing || hide == hidden) return
         hidden = hide
+        if (hide) endDrag()
         view.animate().cancel()
         knob?.animate()?.cancel()
         endReveal()
@@ -281,6 +284,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         closing = true
         stopMotion()
         closeMenu()
+        endDrag()
         hideKnob()
         svc.removePin(this)
         if (!attached) return
@@ -297,6 +301,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         closing = true
         stopMotion()
         closeMenu()
+        endDrag()
         hideKnob()
         endReveal()
         cancelPress()
@@ -312,6 +317,9 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         endReveal()
         cancelPress()
         dropShot()
+        dragging = false
+        dock?.removeNow()
+        dock = null
         menu?.removeNow()
         menu = null
         knob?.let { svc.wm.removeQuietly(it) }
@@ -336,9 +344,10 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     }
 
     /** Springs back inside the screen if needed, then saves the position. */
-    private fun settle() {
-        val tx = posX.coerceIn(rangeX())
-        val ty = posY.coerceIn(rangeY())
+    private fun settle() = glideTo(posX.coerceIn(rangeX()), posY.coerceIn(rangeY()))
+
+    /** Springs to ([tx], [ty]), then saves the position. */
+    private fun glideTo(tx: Float, ty: Float) {
         if (tx == posX && ty == posY) {
             saveSpot()
             return
@@ -561,6 +570,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                     waitingMenu = null
                     m.show(b)
                 }
+                dockWaiting -> showDock(b)
                 holding -> shotReady = b
                 else -> b?.recycle()
             }
@@ -576,6 +586,81 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         waitingMenu = null
         menu?.dismiss()
         menu = null
+    }
+
+    // ---- drag to a button ----
+
+    private var dock: SnipDock? = null
+    private var dragging = false
+    private var dockWaiting = false
+    private var overTarget = false
+    private val dockSnip = RectF()
+
+    /** The snip started moving: the buttons come up (after a snapshot for their glass). */
+    private fun startDrag() {
+        if (dragging || closing || hidden) return
+        dragging = true
+        val d = SnipDock(svc, qr != null)
+        if (d.empty) return
+        dock = d
+        dockSnip.set(posX, posY, posX + iw, posY + ih)
+        val ready = shotReady
+        shotReady = null
+        dockWaiting = true
+        when {
+            ready != null -> showDock(ready)
+            !shotPending -> svc.snapshot { showDock(it) }
+        }
+    }
+
+    private fun showDock(shot: Bitmap?) {
+        val d = dock
+        if (!dockWaiting || d == null) {
+            shot?.recycle()
+            return
+        }
+        dockWaiting = false
+        d.show(shot, dockSnip)
+    }
+
+    /** Over a button the snip draws back a little, so the button under it reads as the target. */
+    private fun trackDrag(x: Float, y: Float) {
+        val over = dock?.track(x, y) ?: false
+        if (over == overTarget) return
+        overTarget = over
+        cancelPress()
+        val k = if (over) 0.9f else 1f
+        view.animate().scaleX(k).scaleY(k).alpha(if (over) state.alpha * 0.75f else state.alpha)
+            .setDuration(svc.dur(180)).setInterpolator(EASE).start()
+    }
+
+    private fun endDrag() {
+        dragging = false
+        dockWaiting = false
+        dock?.dismiss()
+        dock = null
+        if (overTarget) {
+            overTarget = false
+            view.animate().cancel()
+            view.animate().scaleX(1f).scaleY(1f).alpha(state.alpha).setDuration(svc.dur(220))
+                .setInterpolator(EASE).start()
+        }
+    }
+
+    /** Runs the button the snip was dropped on. Save and QR send the snip back to [hx], [hy]. */
+    private fun drop(what: SnipDock.Drop, hx: Float, hy: Float) {
+        when (what) {
+            SnipDock.Drop.CLOSE -> close()
+            SnipDock.Drop.CLOSE_ALL -> svc.closeAll(first = this)
+            SnipDock.Drop.SAVE -> {
+                glideTo(hx, hy)
+                save()
+            }
+            SnipDock.Drop.QR -> {
+                glideTo(hx, hy)
+                useQr()
+            }
+        }
     }
 
     private fun cycleOpacity() {
@@ -789,6 +874,9 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         private var downRawY = 0f
         private var startX = 0f
         private var startY = 0f
+        /** Where the snip sat before this drag. */
+        private var homeX = 0f
+        private var homeY = 0f
         private var moved = false
         private var longPressed = false
         private var pinching = false
@@ -873,6 +961,8 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                     downRawY = e.rawY
                     startX = posX
                     startY = posY
+                    homeX = posX
+                    homeY = posY
                     moved = false
                     longPressed = false
                     pinching = false
@@ -884,6 +974,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                 MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && !longPressed) {
                     stopHold()
                     closeMenu()
+                    endDrag()
                     val x0 = e.getRawX(0)
                     val y0 = e.getRawY(0)
                     val x1 = e.getRawX(1)
@@ -912,13 +1003,16 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                         val dy = e.rawY - downRawY
                         if (!moved && hypot(dx, dy) > slop) {
                             moved = true
+                            startDrag()   // before stopHold, which drops the prefetched snapshot
                             stopHold()
                             closeMenu()
                         }
                         if (moved) {
+                            startDrag()   // again after a pinch
                             posX = startX + dx
                             posY = startY + dy
                             update()
+                            trackDrag(e.rawX, e.rawY)
                         }
                     }
                 }
@@ -931,13 +1025,19 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                     downRawY = e.getRawY(keep)
                     startX = posX
                     startY = posY
+                    homeX = posX.coerceIn(rangeX())
+                    homeY = posY.coerceIn(rangeY())
                 }
 
                 MotionEvent.ACTION_UP -> {
                     removeCallbacks(longPress)
                     removeCallbacks(preSnap)
                     if (longPressed) holding = false else pressRelease()
-                    if (!moved && !longPressed) {
+                    val dropped = dock?.chosen()
+                    endDrag()
+                    if (dropped != null) {
+                        drop(dropped, homeX, homeY)
+                    } else if (!moved && !longPressed) {
                         val now = SystemClock.uptimeMillis()
                         if (now - lastTap < doubleTapMs) {
                             lastTap = 0
@@ -958,6 +1058,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
 
                 MotionEvent.ACTION_CANCEL -> {
                     stopHold()
+                    endDrag()
                     tracker?.recycle()
                     tracker = null
                     settle()
@@ -1022,17 +1123,9 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             root.addView(tint, FrameLayout.LayoutParams(m, m))
             root.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             fun on(key: String) = Prefs.on(svc, key)
-            if (qr != null && on(Prefs.BTN_QR)) add(R.drawable.ic_link, g.accent) {
-                closeMenu()
-                useQr()
-            }
             if (on(Prefs.BTN_COPY)) add(R.drawable.ic_copy) {
                 closeMenu()
                 copyImage()
-            }
-            if (on(Prefs.BTN_SAVE)) add(R.drawable.ic_save) {
-                closeMenu()
-                save()
             }
             if (on(Prefs.BTN_SHARE)) add(R.drawable.ic_share) {
                 closeMenu()
@@ -1047,21 +1140,17 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                 closeMenu()
                 lock()
             }
-            if (on(Prefs.BTN_CLOSE)) {
-                add(R.drawable.ic_close, g.red) { if (!confirming) close() }
-                    .setOnLongClickListener { askCloseAll() }
-            }
         }
 
-        private fun add(icon: Int, color: Int = g.ink, action: () -> Unit): ImageView {
+        private fun add(icon: Int, action: () -> Unit): ImageView {
             val size = svc.dp(44f).roundToInt()
-            val b = button(icon, color, action)
+            val b = button(icon, action)
             row.addView(b, LinearLayout.LayoutParams(size, size))
             return b
         }
 
         /** A round ColorOS icon button: a pressed circle, and it sinks under the finger. */
-        private fun button(icon: Int, color: Int, action: () -> Unit): ImageView {
+        private fun button(icon: Int, action: () -> Unit): ImageView {
             val p = svc.dp(11f).roundToInt()
             fun circle(c: Int) = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -1069,7 +1158,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             }
             return ImageView(svc).apply {
                 setImageResource(icon)
-                imageTintList = ColorStateList.valueOf(color)
+                imageTintList = ColorStateList.valueOf(g.ink)
                 setPadding(p, p, p, p)
                 background = StateListDrawable().apply {
                     setEnterFadeDuration(90)
@@ -1095,74 +1184,6 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
                     }
                 }
             }
-        }
-
-        private var confirming = false
-
-        /**
-         * Holding the red X with several snips on screen: the buttons give way to a confirmation,
-         * a red "Close All" pill and a cancel button. Returns false with fewer than two snips
-         * (then letting go just closes this one).
-         */
-        private fun askCloseAll(): Boolean {
-            val n = svc.pins.size
-            if (gone || confirming || n < 2) return false
-            confirming = true
-            root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            val h = svc.dp(44f).roundToInt()
-            val p = svc.dp(6f).roundToInt()
-            val pill = android.widget.TextView(svc).apply {
-                text = "Close All $n"
-                setTextColor(Color.WHITE)
-                textSize = 15f
-                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                gravity = Gravity.CENTER
-                val sp = svc.dp(18f).roundToInt()
-                setPadding(sp, 0, sp, 0)
-                background = GradientDrawable().apply {
-                    cornerRadius = h / 2f
-                    setColor(g.red)
-                }
-                isClickable = true
-                setOnTouchListener { v, ev ->
-                    when (ev.actionMasked) {
-                        MotionEvent.ACTION_DOWN ->
-                            v.animate().scaleX(0.94f).scaleY(0.94f).alpha(0.85f).setDuration(120).setInterpolator(EASE).start()
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                            v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320).setInterpolator(EASE).start()
-                    }
-                    false
-                }
-                setOnClickListener {
-                    performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                    svc.closeAll(first = this@Pin)
-                }
-            }
-            val cancel = button(R.drawable.ic_close, g.ink) { closeMenu() }
-            val box = LinearLayout(svc).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(p, p, p, p)
-                addView(cancel, LinearLayout.LayoutParams(h, h))
-                addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, h).apply {
-                    marginStart = svc.dp(4f).roundToInt()
-                })
-            }
-            box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            // The panel narrows (or widens) to fit the confirmation, keeping its centre.
-            morphWidth(box.measuredWidth)
-            root.addView(box, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
-            ))
-            val d = svc.dur(1)
-            row.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(140 * d).setInterpolator(STANDARD)
-                .withEndAction { row.visibility = View.INVISIBLE }.start()
-            box.alpha = 0f
-            box.scaleX = 0.9f
-            box.scaleY = 0.9f
-            box.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(60 * d).setDuration(300 * d)
-                .setInterpolator(EASE).start()
-            return true
         }
 
         /** Places the panel next to the snip; [shot] is the screen right before (null: no blur). */
@@ -1252,31 +1273,6 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         private fun alignBlur() {
             blur.translationX = -mlp.x.toFloat()
             blur.translationY = -mlp.y.toFloat()
-        }
-
-        /** Smoothly resizes the panel to [w] wide around its centre (the blur keeps its place). */
-        private fun morphWidth(w: Int) {
-            val s = svc.screenSize()
-            val m = svc.dp(10f).roundToInt()
-            val fromX = mlp.x
-            val fromW = mlp.width
-            val toX = (fromX + (fromW - w) / 2).coerceIn(m, max(m, s.x - w - m))
-            if (fromW == w && fromX == toX) return
-            ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = svc.dur(320)
-                interpolator = EASE
-                addUpdateListener {
-                    val t = it.animatedValue as Float
-                    mlp.x = (fromX + (toX - fromX) * t).roundToInt()
-                    mlp.width = (fromW + (w - fromW) * t).roundToInt()
-                    alignBlur()
-                    try {
-                        if (root.isAttachedToWindow) svc.wm.updateViewLayout(root, mlp)
-                    } catch (_: Exception) {
-                    }
-                }
-                start()
-            }
         }
 
         fun dismiss() {

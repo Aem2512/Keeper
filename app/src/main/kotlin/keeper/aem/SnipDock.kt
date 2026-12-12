@@ -1,0 +1,290 @@
+package keeper.aem
+
+import android.animation.ValueAnimator
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.RectF
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewOutlineProvider
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * The drop targets shown at the bottom centre while a snip is dragged: separate round glass
+ * buttons for Save, QR and Close. They lean up towards the finger, the one under it lifts and
+ * fills with its colour, and letting go there runs it. The window never takes touches; the
+ * dragged snip reports the finger's position.
+ */
+internal class SnipDock(private val svc: KeeperService, hasQr: Boolean) {
+
+    enum class Drop { SAVE, QR, CLOSE, CLOSE_ALL }
+
+    private val g = Glass(svc)
+    private val size = svc.dp(56f)
+    private val gap = svc.dp(28f)
+    private val height = svc.dp(132f).roundToInt()
+    private val restTop = height - size - svc.dp(16f)
+
+    private inner class Target(val drop: Drop, icon: Int, val idleInk: Int, val fill: Int) {
+        val root = FrameLayout(svc)
+        val blur = ImageView(svc).apply { scaleType = ImageView.ScaleType.FIT_XY }
+        val tint = View(svc)
+        val color = View(svc)
+        val icon = ImageView(svc)
+        var left = 0f
+        var on = false
+        val lift = spring(DynamicAnimation.TRANSLATION_Y, 0f)
+        val sx = spring(DynamicAnimation.SCALE_X, 1f)
+        val sy = spring(DynamicAnimation.SCALE_Y, 1f)
+
+        init {
+            val m = FrameLayout.LayoutParams.MATCH_PARENT
+            root.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, view.height / 2f)
+                }
+            }
+            root.clipToOutline = true
+            root.foreground = GradientDrawable().apply {
+                cornerRadius = size / 2
+                setStroke(svc.dp(1f).roundToInt().coerceAtLeast(1), g.edge)
+            }
+            root.addView(blur, FrameLayout.LayoutParams(m, m))
+            tint.setBackgroundColor(g.tintNoBlur)
+            root.addView(tint, FrameLayout.LayoutParams(m, m))
+            color.setBackgroundColor(fill)
+            color.alpha = 0f
+            root.addView(color, FrameLayout.LayoutParams(m, m))
+            this.icon.setImageResource(icon)
+            this.icon.imageTintList = ColorStateList.valueOf(idleInk)
+            val s = svc.dp(24f).roundToInt()
+            root.addView(this.icon, FrameLayout.LayoutParams(s, s, Gravity.CENTER))
+        }
+
+        private fun spring(prop: DynamicAnimation.ViewProperty, at: Float) =
+            SpringAnimation(root, prop).apply {
+                spring = SpringForce(at).setStiffness(520f).setDampingRatio(0.66f)
+            }
+
+        fun moveTo(y: Float, scale: Float) {
+            if (!svc.animOn()) {
+                root.translationY = y
+                root.scaleX = scale
+                root.scaleY = scale
+                return
+            }
+            lift.animateToFinalPosition(y)
+            sx.animateToFinalPosition(scale)
+            sy.animateToFinalPosition(scale)
+        }
+
+        fun highlight(value: Boolean) {
+            if (on == value) return
+            on = value
+            color.animate().alpha(if (value) 1f else 0f).setDuration(svc.dur(160)).setInterpolator(EASE).start()
+            icon.imageTintList = ColorStateList.valueOf(if (value) Color.WHITE else idleInk)
+        }
+
+        fun cancel() {
+            lift.cancel()
+            sx.cancel()
+            sy.cancel()
+        }
+    }
+
+    private val targets = buildList {
+        if (Prefs.on(svc, Prefs.BTN_SAVE)) add(Target(Drop.SAVE, R.drawable.ic_save, g.ink, 0xFF34C759.toInt()))
+        if (hasQr && Prefs.on(svc, Prefs.BTN_QR)) add(Target(Drop.QR, R.drawable.ic_link, g.accent, g.accent))
+        if (Prefs.on(svc, Prefs.BTN_CLOSE)) add(Target(Drop.CLOSE, R.drawable.ic_close, g.red, g.red))
+    }
+
+    val empty get() = targets.isEmpty()
+
+    private val window = FrameLayout(svc).apply {
+        clipChildren = false
+    }
+    private var screenW = 0
+    private var top = 0
+    private var current: Target? = null
+    private var allPill: TextView? = null
+    private var gone = false
+
+    /** Holding the snip on Close with several on screen turns it into Close All. */
+    private val armAll = Runnable { showCloseAll() }
+
+    /** Adds the buttons; [shot] is the screen right before (for the blur), [snip] where the snip was in it. */
+    fun show(shot: Bitmap?, snip: RectF) {
+        if (gone || empty) {
+            shot?.recycle()
+            return
+        }
+        val s = svc.screenSize()
+        screenW = s.x
+        top = s.y - svc.dp(40f).roundToInt() - height
+        val total = targets.size * size + (targets.size - 1) * gap
+        var x = (s.x - total) / 2f
+        val small = shot?.let {
+            try {
+                Bitmap.createScaledBitmap(it, max(1, it.width / 3), max(1, it.height / 3), true)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        if (small !== shot) shot?.recycle()
+        val px = size.roundToInt()
+        targets.forEach { t ->
+            t.left = x
+            window.addView(t.root, FrameLayout.LayoutParams(px, px).apply {
+                leftMargin = x.roundToInt()
+                topMargin = restTop.roundToInt()
+            })
+            val y = top + restTop
+            // Where the snip itself covered a button's spot, its picture would show in the glass.
+            if (small != null && !RectF.intersects(snip, RectF(x, y, x + size, y + size))) {
+                t.blur.setImageBitmap(small)
+                t.blur.layoutParams = FrameLayout.LayoutParams(s.x, s.y)
+                t.blur.translationX = -x
+                t.blur.translationY = -y
+                val r = svc.dp(22f)
+                t.blur.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
+                t.tint.setBackgroundColor(g.tint)
+            }
+            x += size + gap
+        }
+        val lp = overlayParams(s.x, height).apply {
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            this.x = 0
+            y = top
+        }
+        try {
+            svc.wm.addView(window, lp)
+        } catch (_: Exception) {
+            gone = true
+            return
+        }
+        if (!svc.animOn()) return
+        targets.forEachIndexed { i, t ->
+            t.root.alpha = 0f
+            t.root.translationY = svc.dp(40f)
+            t.root.scaleX = 0.6f
+            t.root.scaleY = 0.6f
+            t.root.animate().alpha(1f).setStartDelay(i * 35L).setDuration(160).setInterpolator(EASE).start()
+            t.moveTo(0f, 1f)
+        }
+    }
+
+    /** The finger is at ([x], [y]) on screen. Returns true while it is over a button. */
+    fun track(x: Float, y: Float): Boolean {
+        if (gone || !window.isAttachedToWindow) return false
+        val cy = top + restTop + size / 2
+        fun dist(t: Target) = hypot(x - (t.left + size / 2), y - cy)
+        val held = current
+        // The button already chosen holds on a little longer, so it never flickers at its edge.
+        val next = if (held != null && dist(held) < svc.dp(64f)) held
+        else targets.minByOrNull { dist(it) }?.takeIf { dist(it) < svc.dp(52f) }
+        if (next !== held) {
+            svc.main.removeCallbacks(armAll)
+            hideCloseAll()
+            current = next
+            if (next != null) {
+                window.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                if (next.drop == Drop.CLOSE && svc.pins.size > 1) svc.main.postDelayed(armAll, 900L)
+            }
+        }
+        targets.forEach { t ->
+            t.highlight(t === next)
+            if (t === next) {
+                t.moveTo(-svc.dp(22f), 1.24f)
+            } else {
+                val near = (1f - dist(t) / svc.dp(200f)).coerceIn(0f, 1f)
+                t.moveTo(-svc.dp(12f) * near, 1f + 0.06f * near)
+            }
+        }
+        return next != null
+    }
+
+    /** What letting go here does, or null when the finger is not on a button. */
+    fun chosen(): Drop? = when {
+        allPill != null -> Drop.CLOSE_ALL
+        else -> current?.drop
+    }
+
+    private fun showCloseAll() {
+        val t = current ?: return
+        if (gone || allPill != null) return
+        window.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        val w = svc.dp(140f)
+        val h = svc.dp(48f)
+        val pill = TextView(svc).apply {
+            text = "Close All ${svc.pins.size}"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                cornerRadius = h / 2
+                setColor(g.red)
+            }
+        }
+        allPill = pill
+        val x = (t.left + size / 2 - w / 2).coerceIn(svc.dp(10f), max(svc.dp(10f), screenW - w - svc.dp(10f)))
+        window.addView(pill, FrameLayout.LayoutParams(w.roundToInt(), h.roundToInt()).apply {
+            leftMargin = x.roundToInt()
+            topMargin = (restTop + (size - h) / 2 - svc.dp(22f)).roundToInt()
+        })
+        t.root.visibility = View.INVISIBLE
+        pill.alpha = 0f
+        pill.scaleX = 0.6f
+        pill.animate().alpha(1f).scaleX(1f).setDuration(svc.dur(260)).setInterpolator(EASE).start()
+    }
+
+    private fun hideCloseAll() {
+        val pill = allPill ?: return
+        allPill = null
+        window.removeView(pill)
+        targets.forEach { it.root.visibility = View.VISIBLE }
+    }
+
+    /** Sinks the buttons away and removes the window. */
+    fun dismiss() {
+        if (gone) return
+        gone = true
+        svc.main.removeCallbacks(armAll)
+        targets.forEach { it.cancel() }
+        if (!window.isAttachedToWindow) return
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = svc.dur(220)
+            interpolator = STANDARD
+            addUpdateListener {
+                val v = it.animatedValue as Float
+                window.alpha = 1f - v
+                window.translationY = svc.dp(24f) * v
+            }
+            start()
+        }
+        svc.main.postDelayed({ svc.wm.removeQuietly(window) }, svc.dur(230))
+    }
+
+    fun removeNow() {
+        gone = true
+        svc.main.removeCallbacks(armAll)
+        targets.forEach { it.cancel() }
+        svc.wm.removeQuietly(window)
+    }
+}
