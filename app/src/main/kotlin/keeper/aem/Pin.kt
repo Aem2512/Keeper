@@ -50,7 +50,7 @@ import kotlin.math.roundToInt
 
 /**
  * A floating snip. Drag to move (it keeps gliding when flicked), pinch to resize, double-tap to go
- * back to the snipped size, long-press for the menu (copy, share, original size, opacity,
+ * back to the snipped size, long-press for the menu (copy, save, share, original size, opacity,
  * click-through). While it is dragged, Save, QR and Close wait at the bottom of the screen: drop
  * the snip on one to use it (see [SnipDock]). A click-through pin lets touches pass to the app below; its
  * small lock button turns that off again.
@@ -647,15 +647,13 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
         }
     }
 
-    /** Runs the button the snip was dropped on. Save and QR send the snip back to [hx], [hy]. */
+    /** Runs the button the snip was dropped on. Save closes it once saved; QR sends it back to [hx], [hy]. */
     private fun drop(what: SnipDock.Drop, hx: Float, hy: Float) {
         when (what) {
             SnipDock.Drop.CLOSE -> close()
             SnipDock.Drop.CLOSE_ALL -> svc.closeAll(first = this)
-            SnipDock.Drop.SAVE -> {
-                glideTo(hx, hy)
-                save()
-            }
+            // A snip that could not be saved stays, back where it was.
+            SnipDock.Drop.SAVE -> save { ok -> if (ok) close() else glideTo(hx, hy) }
             SnipDock.Drop.QR -> {
                 glideTo(hx, hy)
                 useQr()
@@ -744,7 +742,7 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
     }
 
     /** Saves a copy to Pictures/Trace. */
-    private fun save() {
+    private fun save(after: (Boolean) -> Unit = {}) {
         val id = state.id
         svc.io.execute {
             val ok = try {
@@ -772,7 +770,10 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             } catch (_: Exception) {
                 false
             }
-            svc.main.post { if (ok) done() else fail() }
+            svc.main.post {
+                if (ok) done() else fail()
+                after(ok)
+            }
         }
     }
 
@@ -1126,6 +1127,10 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             if (on(Prefs.BTN_COPY)) add(R.drawable.ic_copy) {
                 closeMenu()
                 copyImage()
+            }
+            if (on(Prefs.BTN_SAVE)) add(R.drawable.ic_save) {
+                closeMenu()
+                save()
             }
             if (on(Prefs.BTN_SHARE)) add(R.drawable.ic_share) {
                 closeMenu()

@@ -7,6 +7,10 @@
 
 
 
+## 0.5.0-beta.3
+- Resize the selected area with two fingers, anywhere on the screen. Useful when its edges are at the screen edge, where Android's Back gesture takes over.
+- Dropping a snip on Save now saves it and closes it.
+- Save is also back in the long-press menu, and keeps the snip on screen.
 ## 0.5.0-beta.2
 - Fixed: after a quick flick, small half-hidden buttons could stay stuck at the bottom of the screen.
 ## 0.5.0-beta

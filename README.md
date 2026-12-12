@@ -23,7 +23,7 @@ A screen-pinning tool for Android in the spirit of the classic jailbreak tweaks:
 ## What it does
 
 1. **Start a snip** from the Quick Settings tile, a 2-finger swipe, the volume keys, the side key, an edge handle and more.
-2. **Select an area.** The screen freezes and darkens. Drag to select, drag the edges to adjust, drag anywhere else to move the area.
+2. **Select an area.** The screen freezes and darkens. Drag to select, drag the edges to adjust, drag anywhere else to move the area, or resize it with two fingers.
 3. **Pin it.** Tap the pin button, or double-tap. The snip comes into focus over everything and stays there while you use other apps.
 
 Copy a verification code from one app and type it into another, keep a recipe on screen while you cook, or compare two pages side by side.
@@ -32,8 +32,8 @@ Copy a verification code from one app and type it into another, keep a recipe on
 
 **Snips**
 - Drag to move (flick it and it glides), pinch to resize, double-tap to go back to the snipped size
-- While dragging, drop the snip on Save, QR or Close at the bottom of the screen
-- Long-press for the menu: copy, share, original size, opacity and click-through
+- While dragging, drop the snip on Save (saves and closes), QR or Close at the bottom of the screen
+- Long-press for the menu: copy, save (keeps the snip), share, original size, opacity and click-through
 - Click-through mode lets touches pass to the app underneath
 - Keep the snip on the red ✕ for a moment to close every snip at once
 - Snips survive reboots, and you can pin them again from History

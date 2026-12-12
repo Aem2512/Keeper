@@ -31,7 +31,8 @@ import kotlin.math.roundToInt
 
 /**
  * Full-screen frozen screenshot. Drag to select. With a selection: drag its edges or corners to
- * resize, drag anywhere else (inside or outside) to move it. Pin with the check button or a
+ * resize, drag anywhere else (inside or outside) to move it, or use two fingers anywhere to
+ * resize it (handy when its edges sit where Android's Back gesture takes over). Pin with the check button or a
  * double-tap anywhere (inside the area or on the dark part). Cancel with the X button, Back, a
  * long-press, or a tap when nothing is selected.
  */
@@ -212,6 +213,11 @@ class CropOverlay(
         private var pressed = 0
         private var lastTap = 0L
         private var snapped = 0
+        // Two-finger resize: the fingers' spread and midpoint when the second one landed.
+        private var spanX0 = 0f
+        private var spanY0 = 0f
+        private var midX0 = 0f
+        private var midY0 = 0f
 
         private var barVisible = false
         private var barT = 0f
@@ -501,6 +507,57 @@ class CropOverlay(
             return hit
         }
 
+        /** A second finger landed: from here the two resize the area (with none yet, they draw it). */
+        private fun startPinch(e: MotionEvent) {
+            removeCallbacks(longPress)
+            dragged = true   // letting go is never a tap
+            lastTap = 0
+            setBar(false)
+            mode = PINCH
+            val x0 = e.getX(0)
+            val y0 = e.getY(0)
+            val x1 = e.getX(1)
+            val y1 = e.getY(1)
+            spanX0 = abs(x1 - x0)
+            spanY0 = abs(y1 - y0)
+            midX0 = (x0 + x1) / 2
+            midY0 = (y0 + y1) / 2
+            start.set(sel ?: placed(midX0, midY0, spanX0, spanY0).also { sel = it })
+            snapped = snapEdges(RectF(start), E_L or E_T or E_R or E_B)
+            invalidate()
+        }
+
+        /**
+         * Spreading the fingers sideways widens the area, spreading them up and down makes it
+         * taller, and moving both together moves it.
+         */
+        private fun pinch(e: MotionEvent) {
+            val x0 = e.getX(0)
+            val y0 = e.getY(0)
+            val x1 = e.getX(1)
+            val y1 = e.getY(1)
+            val r = placed(
+                start.centerX() + (x0 + x1) / 2 - midX0,
+                start.centerY() + (y0 + y1) / 2 - midY0,
+                start.width() + abs(x1 - x0) - spanX0,
+                start.height() + abs(y1 - y0) - spanY0
+            )
+            snapFeedback(snapEdges(r, E_L or E_T or E_R or E_B))
+            sel = r
+            invalidate()
+        }
+
+        /** An area of about [bw] x [bh] centred on ([cx], [cy]), kept big enough and on screen. */
+        private fun placed(cx: Float, cy: Float, bw: Float, bh: Float): RectF {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val rw = bw.coerceIn(minSide, w)
+            val rh = bh.coerceIn(minSide, h)
+            val l = (cx - rw / 2).coerceIn(0f, w - rw)
+            val t = (cy - rh / 2).coerceIn(0f, h - rh)
+            return RectF(l, t, l + rw, t + rh)
+        }
+
         /** A light tick each time an edge newly sticks. */
         private fun snapFeedback(hit: Int) {
             if (hit and snapped.inv() != 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -537,8 +594,18 @@ class CropOverlay(
                     }
                 }
 
+                MotionEvent.ACTION_POINTER_DOWN -> if (pressed == 0 && e.pointerCount == 2) startPinch(e)
+
+                // One finger of the two lifted: the area stays put until all are up.
+                MotionEvent.ACTION_POINTER_UP -> if (mode == PINCH) mode = PINCHED
+
                 MotionEvent.ACTION_MOVE -> {
                     if (pressed != 0) return true
+                    if (mode == PINCH && e.pointerCount >= 2) {
+                        pinch(e)
+                        return true
+                    }
+                    if (mode == PINCHED) return true
                     if (!dragged && hypot(x - downX, y - downY) > slop) {
                         dragged = true
                         removeCallbacks(longPress)
@@ -633,6 +700,8 @@ class CropOverlay(
         const val CREATE = 1
         const val MOVE = 2
         const val RESIZE = 3
+        const val PINCH = 4
+        const val PINCHED = 5
         const val E_L = 1
         const val E_T = 2
         const val E_R = 4

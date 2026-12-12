@@ -1364,7 +1364,7 @@ private fun ButtonsPage(back: () -> Unit) {
                             title, key, cardListPositionOf(i, rows.size), icon = icon,
                             summary = when (key) {
                                 Prefs.BTN_QR -> "Drag target; only shows when the snip has a QR code"
-                                Prefs.BTN_SAVE -> "Drag target: drop the snip on it to save"
+                                Prefs.BTN_SAVE -> "In the menu (keeps the snip) and as a drag target (saves, then closes)"
                                 Prefs.BTN_CLOSE -> "Drag target; hold the snip on it for Close All"
                                 Prefs.BTN_FIT -> "Back to the size it was snipped at"
                                 Prefs.BTN_LOCK -> "Touches pass through the snip; tap its lock to undo"
