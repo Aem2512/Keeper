@@ -7,6 +7,8 @@
 
 
 
+## 0.5.0-beta.2
+- Fixed: after a quick flick, small half-hidden buttons could stay stuck at the bottom of the screen.
 ## 0.5.0-beta
 - Beta. Drag a snip and Save, QR and Close rise at the bottom of the screen; drop the snip on one to use it. After Save or QR the snip returns to where it was.
 - Keep the snip on Close for a moment to close all snips.

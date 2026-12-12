@@ -45,9 +45,13 @@ internal fun overlayParams(width: Int, height: Int, focusable: Boolean = false):
     }
 }
 
+/**
+ * Removes an overlay window if it was added. No isAttachedToWindow check: a window added a moment
+ * ago is not attached until its first frame, and skipping it then would leave it on screen for good.
+ */
 internal fun WindowManager.removeQuietly(view: View) {
     try {
-        if (view.isAttachedToWindow) removeViewImmediate(view)
+        removeViewImmediate(view)
     } catch (_: Exception) {
     }
 }

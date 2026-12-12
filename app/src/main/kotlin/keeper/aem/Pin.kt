@@ -1279,7 +1279,10 @@ class Pin(private val svc: KeeperService, private val bmp: Bitmap, val state: Pi
             if (gone) return
             gone = true
             bloom.forEach { it.cancel() }
-            if (!root.isAttachedToWindow) return
+            if (!root.isAttachedToWindow) {
+                svc.wm.removeQuietly(root)
+                return
+            }
             root.animate().cancel()
             root.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(svc.dur(160)).setInterpolator(STANDARD)
                 .withEndAction { svc.wm.removeQuietly(root) }.start()

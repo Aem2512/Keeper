@@ -267,7 +267,11 @@ internal class SnipDock(private val svc: KeeperService, hasQr: Boolean) {
         gone = true
         svc.main.removeCallbacks(armAll)
         targets.forEach { it.cancel() }
-        if (!window.isAttachedToWindow) return
+        // Let go before the first frame (a quick flick): nothing to animate, just take it away.
+        if (!window.isAttachedToWindow) {
+            svc.wm.removeQuietly(window)
+            return
+        }
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = svc.dur(220)
             interpolator = STANDARD
